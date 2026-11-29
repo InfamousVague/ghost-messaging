@@ -140,13 +140,15 @@ jobs:
           Priority: optional
           Architecture: amd64
           Installed-Size: $SIZE
-          Depends: libgtk-3-0, libmpv2 | libmpv1
+          Depends: libgtk-3-0, libgles2, libegl1, libmpv2 | libmpv1
           Maintainer: Uplink <hello@gogho.st>
           Homepage: https://gogho.st
           Description: Uplink
            Your texts, friends, circles and spaces, sealed end to end.
           CONTROL
           sed -i 's/^          //' "$PKG/DEBIAN/control"
+          # libgles2 and libegl1: Flutter opens OpenGL ES as it starts and stops where there is none ("Couldn't open
+          # libGLESv2.so.2", a fresh Ubuntu 22.04 and 24.04, 2026-11-29); a desktop most often has them already.
           # The menu entry names the app's own links (x-scheme-handler/ghostmsg: an add-me link, a circle's invite;
           # GMFB-34): the desktop's list of which app opens what is made again as it is installed and removed.
           printf '#!/bin/sh\nset -e\nif command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q /usr/share/applications || true; fi\n' > "$PKG/DEBIAN/postinst"
