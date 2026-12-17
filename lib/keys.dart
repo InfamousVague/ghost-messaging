@@ -32,9 +32,7 @@ enum KeyCommand {
   archive('Archive', null, group: 'Go to'),
   voice('Spaces', 'Spaces and the call you are in', group: 'Go to'),
   settings('Settings', null, group: 'Go to'),
-  // Settings › Plugins, where the Marketplace's ring was (Matt, 2026-12-04: "remove shop and rename it to plugins and
-  // place it under settings"), on the key the ring had.
-  plugins('Plugins', 'In Settings', group: 'Go to'),
+  plugins('Plugins', null, group: 'Go to'),
   closePage('Close the page', 'The conversation or page open beside the list', group: 'Go to'),
   toggleSidebar('Show or hide the list', 'Beside a conversation, on a wide window', group: 'Go to'),
   shortcuts('Keyboard shortcuts', 'This list', group: 'Go to'),
@@ -79,8 +77,9 @@ class KeyBinding {
   /// Ctrl as itself on a Mac, where [primary] is Cmd; on the others it is [primary].
   final bool control;
 
-  /// Whether this is the Mac app (never a browser, even on a Mac).
-  static bool get _mac => !kIsWeb && PlatformInfo.isMacOS;
+  /// Studio runs the desktop shell in Chrome. Follow the host keyboard there
+  /// while keeping the browser client's existing Ctrl shortcuts.
+  static bool get _mac => kIsWeb ? !Sms.browser && defaultTargetPlatform == TargetPlatform.macOS : PlatformInfo.isMacOS;
 
   /// Whether it holds a key that is not typed: it works while the cursor is in a field.
   bool get chord => primary || alt || control;

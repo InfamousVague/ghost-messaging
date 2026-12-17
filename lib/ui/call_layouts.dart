@@ -26,6 +26,7 @@ import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
 import 'boned.dart';
+import 'interaction_motion.dart';
 import '../analytics/analytics.dart' show UsageName;
 import '../app_state.dart';
 import '../art/app_icon.dart';
@@ -432,7 +433,7 @@ class CallGround extends StatelessWidget {
     return {
       for (final e in outer.attrs.entries)
         // A look with no dark half is left for Uplink's own, and its corners with it.
-        if (dark || (e.key != 'theme-preset' && e.key != 'rounding')) e.key: e.value,
+        if (dark || (e.key != 'theme-preset' && e.key != 'rounding' && e.key != 'desktop-layout')) e.key: e.value,
       'theme': 'dark',
     };
   }
@@ -912,7 +913,7 @@ class _Face extends StatelessWidget {
           child: room != null
               ? SpacePicture(room: room, id: p.me ? room.me : p.id, builder: (context, picture) => RippleAvatar(name: name, level: loud, muted: p.muted, size: size, child: pictureOfSpace(context, picture, size)))
               : callFace(context, call.channel, p.id, name: name, username: p.username, level: loud, muted: p.muted, size: size),
-        );
+        ).onActivation(context, ControlEffect.speaker, loud > SpaceCall.talking, onInsert: true);
       },
     );
   }

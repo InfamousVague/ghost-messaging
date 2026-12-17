@@ -8,6 +8,8 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData, TextCapita
 import 'package:flutter/widgets.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:glacier/glacier.dart';
+import 'slider_track.dart';
+import 'interaction_motion.dart';
 
 import 'boned.dart';
 import '../analytics/analytics.dart';
@@ -15,6 +17,8 @@ import '../art/app_icon.dart';
 import '../art/lucide.g.dart';
 import '../art/lucide_more.dart';
 import '../friends/buddies.dart';
+import '../inbox/account_helper.dart' show AccountHelper;
+import '../inbox/discord_voice.dart';
 import '../kit/settings_kit.dart';
 import '../kit/settings_type.dart';
 import '../voice/call_sound.dart';
@@ -436,7 +440,7 @@ class CallDock extends StatelessWidget {
               border: danger || on ? null : Border.all(color: t.color('glacier-border-subtle'), width: t.len('glacier-hairline')),
             ),
             alignment: Alignment.center,
-            child: AppIcon(icon, size: mark, wash: false, color: danger ? const Color(0xFFFFFFFF) : (on ? t.color('app-paper') : t.color('app-ink'))),
+            child: MotionCue(cue: Cue.swap, value: icon, ms: 180, child: AppIcon(icon, size: mark, wash: false, color: danger ? const Color(0xFFFFFFFF) : (on ? t.color('app-paper') : t.color('app-ink')))),
           ),
         );
     final media = Voice.instance.media;
@@ -470,13 +474,15 @@ class CallDock extends StatelessWidget {
                 kind: 'audiooutput',
               ),
               // The camera's too, where there are cameras to choose between (GMFB-68): a computer or a browser.
-              if (RtcMedia.choosesCamera)
+              if (session.videoLocked && isDiscordVoice(session.channel))
+                button(LucideMore.videoOff, 'Video unavailable', () => toast(context, 'Video is unavailable in this Discord channel.'.t))
+              else if (RtcMedia.choosesCamera)
                 DevicePill(icon: session.video ? Lucide.video : LucideMore.videoOff, label: session.video ? 'Turn video off' : 'Turn video on', on: session.video, onPress: () => session.setVideo(!session.video), kind: 'videoinput')
               else
                 button(session.video ? Lucide.video : LucideMore.videoOff, session.video ? 'Turn video off' : 'Turn video on', () => session.setVideo(!session.video), on: session.video),
               // The other camera, beside the camera's button, on a phone while video is on (GMFB-57).
               if (session.canFlipCamera) button(Lucide.refreshCw, 'Flip camera', () => unawaited(session.flipCamera())),
-              if (session.canShareScreen) button(LucideMore.screenShare, screenShareLabel(session), () => unawaited(toggleScreenShare(context, session)), on: session.screen),
+              if (canOfferScreenShare(session)) button(LucideMore.screenShare, screenShareLabel(session), () => unawaited(toggleScreenShare(context, session)), on: session.screen),
               // Away from the call with its picture floating over the app (GMFB-64), where there is a picture to float.
               if (CallPictures.anyIn(session)) button(LucideMore.pictureInPicture, FloatWords.popOut, () => popOutCall(context)),
               // The call in a small window above every other, for playing a game in a call (GMFB-41,
@@ -1242,10 +1248,22 @@ class _CallBannerState extends State<CallBanner> with SingleTickerProviderStateM
             // Still connecting (lib/voice/call_wait.dart): amber, and what it is waiting for where the clock goes.
             final wait = CallWaitBuilder.now();
             final green = wait == null ? t.online : ConnectingBanner.amber(t);
+            final clock = _clock(DateTime.now().difference(s.since ?? DateTime.now()));
+            final activity = talking.isEmpty ? (people == 1 ? 'just you' : '$people here') : '${talking.map((x) => x.$2).join(', ')} talking';
+            final line = wait?.line ?? (s.muted ? '${'Muted'.t} · $clock' : '$clock · $activity');
+            final status = MotionCue(
+              cue: Cue.rise,
+              value: s.muted,
+              ms: 180,
+              child: Text(
+                line,
+                key: wait != null ? const ValueKey('call-banner-connecting') : null,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: pageText(t, t.fontSize('xs'), color: wait != null ? green : (s.muted ? red : (talking.isEmpty ? t.color('app-ink-3') : green))),
+              ),
+            );
             if (widget.island) {
-              final line = wait != null
-                  ? wait.line
-                  : '${_clock(DateTime.now().difference(s.since ?? DateTime.now()))} · ${talking.isEmpty ? (people == 1 ? 'just you' : '$people here') : '${talking.map((x) => x.$2).join(', ')} talking'}';
               return Row(key: const ValueKey('call-island'), children: [
                 Expanded(
                   child: GlacierPressable(
@@ -1263,13 +1281,7 @@ class _CallBannerState extends State<CallBanner> with SingleTickerProviderStateM
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                               Text(s.channel.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('sm'), weight: 'bold', color: t.color('app-ink'))),
-                              Text(
-                                line,
-                                key: wait != null ? const ValueKey('call-banner-connecting') : null,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: pageText(t, t.fontSize('xs'), color: wait != null ? green : (talking.isEmpty ? t.color('app-ink-3') : green)),
-                              ),
+                              status,
                             ]),
                           ),
                         ]),
@@ -1321,15 +1333,7 @@ class _CallBannerState extends State<CallBanner> with SingleTickerProviderStateM
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                           Text(s.channel.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('sm'), weight: 'bold', color: t.color('app-ink'))),
-                          Text(
-                            wait != null
-                                ? wait.line
-                                : '${_clock(DateTime.now().difference(s.since ?? DateTime.now()))} · ${talking.isEmpty ? (people == 1 ? 'just you' : '$people here') : '${talking.map((x) => x.$2).join(', ')} talking'}',
-                            key: wait != null ? const ValueKey('call-banner-connecting') : null,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: pageText(t, t.fontSize('xs'), color: wait != null ? green : (talking.isEmpty ? t.color('app-ink-3') : green)),
-                          ),
+                          status,
                         ]),
                       ),
                       for (final (id, name) in talking.take(3))
@@ -1409,6 +1413,17 @@ Widget callFace(BuildContext context, VoiceChannel channel, String id, {required
   final room = Voice.instance.hangoutFor(channel);
   if (room != null) return SpacePicture(room: room, id: id == 'me' ? room.me : id, builder: (context, picture) => face(picture));
   if (id == 'me') return ListenableBuilder(listenable: Me.instance, builder: (context, _) => face(Me.instance.pictureSharp));
+  final session = Voice.instance.session;
+  if (session?.route case final DiscordVoiceRoute route when session?.channel.room == channel.room) {
+    final helper = route.link;
+    final user = discordUserOf(id);
+    if (helper is AccountHelper && user != null) {
+      return ListenableBuilder(listenable: helper, builder: (context, _) => RippleAvatar(
+        name: name, level: level, muted: muted, size: size,
+        child: Avatar(people: [Person(address: id, name: name, photo: helper.faceOf(user) ?? route.people[id]?.avatar)], size: size, presence: false),
+      ));
+    }
+  }
   if (username == null) return face(null);
   return ListenableBuilder(listenable: Buddies.instance, builder: (context, _) => face(Buddies.instance.all.where((b) => b.username == username).firstOrNull?.picture));
 }
@@ -1649,38 +1664,17 @@ class VolumeSlider extends StatelessWidget {
       decreasedValue: '${((value - 0.1).clamp(0, max) * 100).round()}%',
       onIncrease: () => onChanged((value + 0.1).clamp(0, max)),
       onDecrease: () => onChanged((value - 0.1).clamp(0, max)),
-      child: LayoutBuilder(builder: (context, box) {
-        final w = box.maxWidth;
-        void at(double x) {
-          var v = (x / w).clamp(0.0, 1.0) * max;
+      child: SliderTrack(
+        fraction: value / max,
+        mark: .5,
+        color: t.color('app-accent'),
+        onChanged: (f) {
+          final v = f * max;
           // Held at 100% when near it.
-          if ((v - 1).abs() < 0.04) v = 1;
-          onChanged(v);
-        }
-
-        final frac = (value / max).clamp(0.0, 1.0);
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => at(d.localPosition.dx),
-          onHorizontalDragUpdate: (d) => at(d.localPosition.dx),
-          child: SizedBox(
-            height: 32,
-            child: Stack(alignment: AlignmentDirectional.centerStart, children: [
-              Container(height: 6, decoration: BoxDecoration(color: t.color('app-paper-3'), borderRadius: BorderRadius.circular(3))),
-              Container(width: w * frac, height: 6, decoration: BoxDecoration(color: t.color('app-accent'), borderRadius: BorderRadius.circular(3))),
-              PositionedDirectional(start: w / 2 - 1, child: Container(width: 2, height: 12, color: t.color('app-ink-4'))),
-              PositionedDirectional(
-                start: (w * frac - 11).clamp(0.0, w - 22),
-                child: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: t.color('app-paper'), border: Border.all(color: t.color('app-accent'), width: 2), boxShadow: t.shadowOf('0 1px 4px rgba(0,0,0,0.2)')),
-                ),
-              ),
-            ]),
-          ),
-        );
-      }),
+          onChanged((v - 1).abs() < .04 ? 1 : v);
+        },
+        onStep: (by) => onChanged((value + by * .1).clamp(0, max)),
+      ),
     );
   }
 }
@@ -1727,7 +1721,8 @@ class _DevicePillState extends State<DevicePill> {
           child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
         );
     final ring = t.len('app-ring');
-    return Container(
+    return AnimatedContainer(
+      duration: UiMotion.of(context).time(150),
       height: ring,
       decoration: BoxDecoration(
         color: ground,
@@ -1743,7 +1738,7 @@ class _DevicePillState extends State<DevicePill> {
             height: ring,
             padding: const EdgeInsetsDirectional.only(start: 6),
             alignment: Alignment.center,
-            child: AppIcon(widget.icon, size: t.lenOf('1.15rem'), wash: false, color: ink),
+            child: MotionCue(cue: Cue.swap, value: widget.icon, ms: 180, child: AppIcon(widget.icon, size: t.lenOf('1.15rem'), wash: false, color: ink)),
           ),
         ),
         GlacierMenu(

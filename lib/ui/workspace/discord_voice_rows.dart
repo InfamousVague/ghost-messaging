@@ -10,9 +10,9 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
+import '../../kit/graphite.dart';
 import '../../art/app_icon.dart';
 import '../../art/lucide.g.dart';
-import '../../art/lucide_more.dart';
 import '../../inbox/account_helper.dart';
 import '../../inbox/discord_voice.dart';
 import '../../kit/semantic_colors.dart';
@@ -25,10 +25,8 @@ import '../circles/circle_face.dart' show SpaceKindBadge, spaceKindIcon;
 import '../circles/circle_list.dart' show talkingAlone;
 import '../common.dart';
 import '../dialup/bevel.dart' show isBevelChrome;
-import '../dialup/parts.dart' show voiceCorner;
-import '../ripple_avatar.dart';
+import '../sidebar_voice.dart';
 import '../shell.dart';
-import '../space_designs/space_design.dart' show callLevels;
 import '../voice_screen.dart';
 
 /// The call's own channel for Discord's [channel] in [guild] where it is the call this device is in, else null.
@@ -50,7 +48,10 @@ Future<void> joinDiscordVoice(BuildContext context, AccountHelper helper, String
   if (!channel.canConnect) return toast(context, 'You can\'t join this voice channel.'.t, tone: GlacierToastTone.danger);
   if (channel.fullFor(me)) return toast(context, 'This voice channel is full.'.t, tone: GlacierToastTone.danger);
   final c = discordCallChannel(guild: guild, channel: channel.id, name: channel.name);
-  final route = DiscordVoiceRoute(link: helper, channel: c, guild: guild, channelId: channel.id, myUserId: me);
+  final route = DiscordVoiceRoute(link: helper, channel: c, guild: guild, channelId: channel.id, myUserId: me, stage: channel.stage);
+  route.onVideoError = (why) {
+    if (context.mounted) toast(context, why, tone: GlacierToastTone.danger);
+  };
   route.onEnded = (why) {
     if (context.mounted) toast(context, why.isEmpty ? 'Discord ended the call.'.t : why);
   };
@@ -87,7 +88,7 @@ class DiscordVoiceTile extends StatelessWidget {
     final count = channel.people.length;
     final live = count > 0;
     final ink = t.color(here ? 'app-ink' : 'app-ink-2');
-    final mark = bevel ? 28.0 : t.lenOf('1.875rem');
+    final mark = bevel ? 28.0 : t.lenOf(t.graphite ? '1.0625rem' : '1.875rem');
     // As a circle's space says it: who talks where one is in it, how many where more are listed under it.
     final talking = [
       for (final p in channel.people)
@@ -106,15 +107,18 @@ class DiscordVoiceTile extends StatelessWidget {
       onPressed: onPress,
       semanticLabel: [channel.name, channel.stage ? 'Stage channel'.t : 'Voice channel'.t, if (count > 0) '$count in it', if (here) 'You are in this call'.t].join(', '),
       builder: (context, state) => Container(
-        margin: bevel ? EdgeInsets.zero : EdgeInsets.symmetric(horizontal: t.space(2), vertical: 2),
-        padding: EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(2)),
+        constraints: t.graphite ? const BoxConstraints(minHeight: 32) : null,
+        margin: t.graphite ? const EdgeInsets.symmetric(horizontal: 11) : bevel ? EdgeInsets.zero : EdgeInsets.symmetric(horizontal: t.space(2), vertical: 2),
+        padding: t.graphite ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6) : EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(2)),
         decoration: BoxDecoration(
-          color: here ? t.color('app-paper-3') : (state.pressed || state.hovered ? t.color('app-paper-2') : null),
+          color: here ? (t.graphite ? t.selection : t.color('app-paper-3')) : (state.pressed || state.hovered ? t.color('app-paper-2') : null),
           borderRadius: bevel ? null : BorderRadius.circular(t.radius('md')),
         ),
         child: Row(
           children: [
-            if (channel.stage)
+            if (t.graphite)
+              AppIcon(channel.stage ? Lucide.megaphone : spaceKindIcon(SpaceKind.voice), size: mark, color: live ? t.online : t.color('app-ink-3'), wash: false)
+            else if (channel.stage)
               SizedBox.square(
                 dimension: mark,
                 child: Center(
@@ -123,7 +127,7 @@ class DiscordVoiceTile extends StatelessWidget {
               )
             else
               SpaceKindBadge(kind: SpaceKind.voice, live: live, size: mark),
-            SizedBox(width: t.space(3) + 2),
+            SizedBox(width: t.graphite ? 10 : t.space(3) + 2),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,9 +137,9 @@ class DiscordVoiceTile extends StatelessWidget {
                     channel.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: pageText(t, t.fontSize('md'), weight: here ? 'semibold' : 'medium', color: ink),
+                    style: pageText(t, t.graphite ? t.treeLabel.fontSize! : t.fontSize('md'), weight: here ? 'semibold' : 'medium', color: ink),
                   ),
-                  if (sub != null)
+                  if (sub != null && (!t.graphite || !live))
                     Row(
                       children: [
                         if (live) ...[
@@ -159,7 +163,9 @@ class DiscordVoiceTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (live) ...[
+            if (live && t.graphite && channel.limit == 0)
+              AppIcon(Lucide.audioLines, size: 15, color: t.online)
+            else if (live) ...[
               SizedBox(width: t.space(2)),
               AppIcon(spaceKindIcon(SpaceKind.voice), size: 14, color: t.online, wash: false),
               SizedBox(width: t.space(1)),
@@ -178,107 +184,48 @@ class DiscordVoiceTile extends StatelessWidget {
 /// Who is in a voice channel, under its row: their face and name, muted or deafened marked after it; while this device
 /// is in the call, rings out from whoever talks, as everywhere in the app.
 class DiscordVoicePeople extends StatelessWidget {
-  const DiscordVoicePeople({super.key, required this.channel, required this.network, this.session, required this.onPress});
+  const DiscordVoicePeople({super.key, required this.channel, required this.helper, this.session, required this.onPress});
   final DiscordVoiceChannel channel;
-  final String network;
+  final AccountHelper helper;
 
   /// The call, where this device is in it: how loud each one is comes from it.
   final VoiceSession? session;
   final VoidCallback onPress;
 
-  static const most = 12;
-  static const _face = 32.0, _ring = 3.0;
-
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
-    final corner = voiceCorner(t, _face);
-    final shown = channel.people.take(most).toList();
-    final rest = channel.people.length - shown.length;
-    final bevel = isBevelChrome(t);
-    // Under the channel's name, as a circle's list has those in a space's call (CircleVoicePeople).
-    final mark = bevel ? 28.0 : t.lenOf('1.875rem');
-    final indent = (bevel ? 0 : t.space(2)) + t.space(3) + mark + t.space(3) + 2 - _ring;
-    Widget rows(Map<String, double> levels) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final p in shown)
-          () {
-            final level = levels[discordMember(p.id)] ?? (p.speaking ? 1.0 : 0.0);
-            final talking = level > RippleAvatar.talking;
-            final picture = Avatar(
-              people: [Person(address: '$network:${p.id}', name: p.name, photo: p.avatar)],
-              size: _face,
+    final route = session?.route;
+    final me = helper.myServiceId;
+    Widget rows(Set<String>? speaking) => SidebarVoicePeople(
+      prefix: 'workspace-voice-${channel.id}',
+      session: session,
+      total: channel.people.length,
+      people: [
+        for (final p in channel.people.take(SidebarVoicePeople.most))
+          SidebarVoicePerson(
+            id: p.id,
+            levelId: p.id == me ? 'me' : discordMember(p.id),
+            name: p.name,
+            picture: Avatar(
+              people: [Person(address: discordMember(p.id), name: p.name, photo: helper.faceOf(p.id) ?? p.avatar)],
+              size: SidebarVoicePeople.faceOf(context.tokens),
               presence: false,
-            );
-            return Padding(
-              key: ValueKey('workspace-voice-${channel.id}-${p.id}'),
-              padding: EdgeInsetsDirectional.fromSTEB(indent, 3, t.space(4), 3),
-              child: Row(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(_ring),
-                    child: VoiceRipples(
-                      level: level,
-                      reach: 9,
-                      corner: corner,
-                      builder: (context, strength) {
-                        if (strength <= 0.05) return picture;
-                        final line = t.online.withValues(alpha: (0.4 + strength * 0.6).clamp(0, 1));
-                        if (corner != null) return TalkingLine(corner: corner, color: line, width: 2, child: picture);
-                        return DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: line, width: 2),
-                          ),
-                          child: picture,
-                        );
-                      },
-                    ),
-                  ),
-                  SizedBox(width: t.space(2)),
-                  Expanded(
-                    child: Text(
-                      p.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: pageText(t, t.fontSize('md'), weight: talking ? 'medium' : 'regular', color: t.color(talking ? 'app-ink' : 'app-ink-2')),
-                    ),
-                  ),
-                  if (p.deafened || p.muted) ...[
-                    SizedBox(width: t.space(1)),
-                    Semantics(
-                      label: p.deafened ? 'Deafened'.t : 'Muted'.t,
-                      child: AppIcon(
-                        p.deafened ? LucideMore.headphoneOff : LucideMore.micOff,
-                        key: ValueKey('workspace-voice-${channel.id}-${p.id}-${p.deafened ? 'deaf' : 'muted'}'),
-                        size: 14,
-                        color: t.color('app-ink-3'),
-                        wash: false,
-                      ),
-                    ),
-                  ],
-                  if (p.streaming || p.video) ...[SizedBox(width: t.space(1)), AppIcon(Lucide.video, size: 14, color: t.color('app-ink-3'), wash: false)],
-                ],
-              ),
-            );
-          }(),
-        if (rest > 0)
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(indent + _ring, 3, t.space(4), 3),
-            child: Text('and $rest more', style: pageText(t, t.fontSize('xs'), color: t.color('app-ink-3'))),
+            ),
+            speaking: speaking?.contains(discordMember(p.id)) ?? p.speaking,
+            muted: p.muted,
+            deafened: p.deafened,
+            screen: p.streaming || (p.id == me && session?.screen == true),
+            camera: p.video,
           ),
-        SizedBox(height: t.space(1)),
       ],
     );
-    final s = session;
     return GlacierPressable(
       key: ValueKey('workspace-voice-people-${channel.id}'),
       onPressed: onPress,
       semanticLabel: 'In ${channel.name}: ${channel.people.map((p) => p.name).join(', ')}',
-      builder: (context, _) => s == null ? rows(const {}) : ValueListenableBuilder<Map<String, double>>(valueListenable: callLevels(s), builder: (context, l, _) => rows(l)),
+      builder: (context, _) => route is DiscordVoiceRoute
+          ? ValueListenableBuilder<Set<String>>(valueListenable: route.speaking, builder: (context, ids, _) => rows(ids))
+          : rows(null),
     );
   }
 }

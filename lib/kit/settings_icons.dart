@@ -40,12 +40,7 @@ enum SettingsGlyph {
 /// The one way Settings draws an icon: a [SettingsGlyph] at a size, in the colour the surrounding [IconTheme] or
 /// [color] gives it, as an `<svg>` on the page takes `currentColor`.
 ///
-/// Each is the web's own drawing: the kit's lucide paths ([AppIcon]) with the wash the page gives its icons (a third
-/// of the icon's ink inside its body, app.css "Icons are outlines, with a wash inside"), chosen in [_kit] and nowhere
-/// else; and the back arrow, which is the app's own (art/Icons.tsx `ArrowLeft`, [AppIcons.arrowLeft]).
-///
-/// [strokeWidth] is the JSX's: almost every icon in Settings is written with none and so is Lucide's own 2; the tick
-/// on a choice card asks for 2.5. The back arrow is the app's own stroke and is 2.4 whatever is asked.
+/// Settings uses the same Phosphor outlines as the rest of Uplink.
 class SettingsIcon extends StatelessWidget {
   const SettingsIcon(this.glyph, {super.key, this.size = 16, this.color, this.strokeWidth});
 
@@ -95,3 +90,6 @@ LucideIcon _kit(SettingsGlyph glyph) => switch (glyph) {
       SettingsGlyph.volume => Lucide.volume2,
       SettingsGlyph.x => Lucide.x,
     };
+
+/// Resolve standard glyphs through the shared Phosphor set, preserving custom service marks.
+LucideIcon settingsOutline(LucideIcon icon) => Lucide.all[icon.name] ?? icon;

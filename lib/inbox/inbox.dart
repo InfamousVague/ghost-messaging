@@ -327,7 +327,7 @@ class InboxMessage {
 /// fields (two to a row where [InboxCardField.short]), a footer and its time, and buttons that open an address.
 @immutable
 class InboxCard {
-  const InboxCard({this.color, this.pretext = '', this.author = '', this.title = '', this.link, this.text = '', this.fields = const [], this.footer = '', this.date, this.buttons = const []});
+  const InboxCard({this.color, this.pretext = '', this.author = '', this.title = '', this.link, this.source, this.images = const [], this.text = '', this.fields = const [], this.footer = '', this.date, this.buttons = const []});
 
   /// As a helper gives one: `{"color": "#rrggbb", "pretext", "author", "title", "link", "text", "fields": [{"title",
   /// "value", "short"}], "footer", "ts" (ms), "buttons": [{"text", "url"}]}`.
@@ -341,7 +341,14 @@ class InboxCard {
       pretext: s('pretext'),
       author: s('author'),
       title: s('title'),
-      link: s('link').isEmpty ? null : s('link'),
+      link: _web(s('link')),
+      source: _web(s('source')),
+      images: [
+        if (m['images'] case final List images)
+          for (final image in images)
+            if (image is Map)
+              if (_web(image['url']) case final url?) (url: url, alt: '${image['alt'] ?? ''}'.trim()),
+      ],
       text: s('text'),
       fields: [
         for (final f in (m['fields'] as List? ?? const []))
@@ -351,7 +358,8 @@ class InboxCard {
       date: ts == null || ts <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(ts),
       buttons: [
         for (final b in (m['buttons'] as List? ?? const []))
-          if (b is Map && '${b['url'] ?? ''}'.isNotEmpty) (text: '${b['text'] ?? b['url']}', url: '${b['url']}'),
+          if (b is Map)
+            if (_web(b['url']) case final url?) (text: '${b['text'] ?? url}', url: url),
       ],
     );
   }
@@ -359,7 +367,17 @@ class InboxCard {
   /// 0xAARRGGBB, where the app gave one.
   final int? color;
   final String pretext, author, title, text, footer;
-  final String? link;
+  final String? link, source;
+  final List<({String url, String alt})> images;
+
+  // Helper-supplied buttons may open web pages only. Local app actions are
+  // created directly by the app and never decoded from a bridge.
+  static String? _web(Object? value) {
+    if (value is! String) return null;
+    final uri = Uri.tryParse(value.trim());
+    return uri != null && (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty && uri.userInfo.isEmpty ? value.trim() : null;
+  }
+
   final List<InboxCardField> fields;
   final DateTime? date;
   final List<({String text, String url})> buttons;
@@ -607,6 +625,10 @@ abstract class InboxNetwork extends ChangeNotifier {
   /// The chats, the newest first.
   List<InboxChat> get chats;
 
+  /// An open conversation needs only its own row. Networks that build the
+  /// sorted list on demand can look it up directly in their underlying map.
+  InboxChat? chatById(String chatId) => chats.where((c) => c.id == chatId).firstOrNull;
+
   /// The messages of [chatId] that are held, the oldest first. [load] fetches them.
   List<InboxMessage> messagesOf(String chatId);
 
@@ -680,10 +702,31 @@ abstract class InboxNetwork extends ChangeNotifier {
   /// Goes up each time this network tells its listeners anything: what was worked out from it is worked out again.
   int stamp = 0;
 
+  // List and merged-chat listeners still see every event. Open timelines
+  // can skip work when an adapter knows only one conversation changed.
+  Listenable changesFor(String chatId) => _ChatChanges(this, chatId);
+  String? _nextChat, _notifyingChat;
+
+  void notifyChat(String chatId) {
+    _nextChat = chatId;
+    try {
+      notifyListeners();
+    } finally {
+      _nextChat = null;
+    }
+  }
+
   @override
   void notifyListeners() {
     stamp++;
-    super.notifyListeners();
+    final previous = _notifyingChat;
+    _notifyingChat = _nextChat;
+    _nextChat = null;
+    try {
+      super.notifyListeners();
+    } finally {
+      _notifyingChat = previous;
+    }
   }
 
   /// Moves [chatId] into the archive, or out of it.
@@ -809,7 +852,7 @@ abstract class InboxNetwork extends ChangeNotifier {
   /// Where Uplink's own lists are kept: the app's preferences on this device, given as the network starts.
   AppState? listStore;
 
-  /// One of Uplink's own lists for this network ("archived", "deleted", "deleted_msg_<chat>").
+  /// One of Uplink's own lists for this network ("archived", "deleted", `deleted_msg_<chat>`).
   ///
   /// Read from its kept form once for each form it has had: rows ask for these lists while they are built, a chat a
   /// time, and splitting the same string for every row was most of a build of the list.
@@ -1185,4 +1228,28 @@ class Inbox {
   /// Official networks, then plugins the person switched on.
   List<InboxNetwork> get official => [for (final n in networks) if (n.official) n];
   List<InboxNetwork> get plugins => [for (final n in networks) if (!n.official) n];
+}
+
+class _ChatChanges extends ChangeNotifier {
+  _ChatChanges(this.network, this.id);
+  final InboxNetwork network;
+  final String id;
+
+  void _changed() {
+    final target = network._notifyingChat;
+    if (target == null || target == id) notifyListeners();
+  }
+
+  @override
+  void addListener(VoidCallback listener) {
+    if (!hasListeners) network.addListener(_changed);
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    final listening = hasListeners;
+    super.removeListener(listener);
+    if (listening && !hasListeners) network.removeListener(_changed);
+  }
 }

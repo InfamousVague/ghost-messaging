@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
+import 'interaction_motion.dart';
 import '../analytics/analytics.dart';
 import '../art/app_icon.dart';
 import '../art/lucide.g.dart';
@@ -493,7 +494,7 @@ class _ContactLine extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: t.space(4), vertical: t.space(2) + 2),
         child: Row(children: [
           // The face opens who it is (GMFB-170); the rest of the row, a way to write to them.
-          FaceToProfile(address: person.address, name: name, child: Avatar(people: [person], size: t.lenOf('2.5rem'))),
+          FaceToProfile(address: person.address, name: name, child: Avatar(people: [person], size: t.lenOf('2.5rem')).onActivation(context, ControlEffect.contact, lit)),
           SizedBox(width: t.space(3)),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

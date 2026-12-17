@@ -14,6 +14,8 @@ import '../../art/app_icon.dart';
 import '../../art/lucide.g.dart';
 import '../../backgrounds.dart' show lookRim, strongFill;
 import '../../kit/settings_type.dart';
+import '../../kit/graphite.dart';
+import '../../kit/settings_kit.dart' show settingsDesktop;
 import '../dialup/bevel.dart';
 import '../dialup/retro_button.dart';
 
@@ -155,7 +157,7 @@ class MarketCard extends StatelessWidget {
       }
       final rim = lookRim(t);
       return AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: t.graphite ? Duration.zero : const Duration(milliseconds: 140),
         clipBehavior: Clip.antiAlias,
         padding: padding,
         decoration: BoxDecoration(color: pressed ? t.color('app-paper-3') : t.color('app-paper-2'), borderRadius: BorderRadius.circular(radius)),
@@ -224,7 +226,9 @@ class MarketButton extends StatelessWidget {
       );
     }
     final off = onPress == null;
-    final height = large ? t.lenOf('2.6rem') : t.lenOf('1.9rem');
+    final graphite = settingsDesktop(t);
+    final height = large ? t.lenOf('2.6rem') : t.lenOf(graphite ? '2rem' : '1.9rem');
+    final radius = graphite ? 7.0 : height / 2 * t.number('glacier-radius-scale').clamp(0.0, 1.0);
     final (strong, onStrong) = strongFill(t);
     return GlacierPressable(
       onPressed: onPress,
@@ -239,16 +243,16 @@ class MarketButton extends StatelessWidget {
         };
         return GlacierFocusRing(
           visible: state.focused,
-          radius: height / 2,
+          radius: radius,
           child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 120),
+            duration: t.graphite ? Duration.zero : const Duration(milliseconds: 120),
             opacity: off ? 0.45 : (state.pressed ? 0.8 : 1),
             child: Container(
               height: height,
               padding: EdgeInsets.symmetric(horizontal: large ? t.space(5) : t.space(3)),
               decoration: BoxDecoration(
                 color: ground,
-                borderRadius: BorderRadius.circular(height / 2 * t.number('glacier-radius-scale').clamp(0.0, 1.0)),
+                borderRadius: BorderRadius.circular(radius),
                 border: ring == null ? null : Border.all(color: ring, width: t.len('glacier-hairline')),
               ),
               child: ExcludeSemantics(
@@ -257,7 +261,7 @@ class MarketButton extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     if (icon != null) ...[AppIcon(icon!, size: large ? 16 : 14, strokeWidth: 2.3, color: ink, wash: false), SizedBox(width: t.space(1))],
-                    Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, large ? t.fontSize('md') : t.fontSize('sm'), weight: 'semibold', color: ink))),
+                    Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, large ? t.fontSize('md') : graphite ? 13 : t.fontSize('sm'), weight: graphite ? 'medium' : 'semibold', color: ink))),
                   ],
                 ),
               ),

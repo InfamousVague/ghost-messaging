@@ -12,6 +12,8 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
+import '../interaction_motion.dart';
+import '../../kit/graphite.dart';
 import '../boned.dart';
 import '../../app_state.dart';
 import '../../art/app_icon.dart';
@@ -19,6 +21,7 @@ import '../../analytics/analytics.dart' show UsagePage;
 import '../../art/lucide.g.dart';
 import '../../art/lucide_more.dart';
 import '../../kit/semantic_colors.dart';
+import '../../inbox/account_helper.dart';
 import '../../inbox/inbox.dart';
 import '../../inbox/workspaces.dart';
 import '../../kit/settings_type.dart';
@@ -73,12 +76,12 @@ String slackChannelName(String words) {
 
 /// A channel's menu, from its row or its name: its details, members and pins, its topic and purpose, leaving it.
 /// [more]: the list's own lines for it (Move to, lib/ui/workspace/workspace_screen.dart).
-void showWorkspaceChannelMenu(BuildContext context, InboxNetwork n, String chatId, {List<Choice> more = const []}) {
+void showWorkspaceChannelMenu(BuildContext context, InboxNetwork n, String chatId, {Offset? anchor, List<Choice> more = const []}) {
   final w = workspacesOf(n);
   final ch = w?.channelOf(chatId);
   if (w == null || ch == null) return;
   final ws = w.workspaceOf(chatId);
-  showChoices(context, title: '#${ch.name}', choices: [
+  showChoices(context, anchor: anchor, title: '#${ch.name}', choices: [
     if (w.offers(WorkspaceFeature.people)) Choice('Members', Lucide.users, () => openWorkspacePage(context, WorkspaceMembersPage(network: n, workspace: ws?.id ?? '', channel: chatId), 'members:$chatId')),
     if (w.offers(WorkspaceFeature.pins)) Choice('Pinned messages', Lucide.pin, () => openWorkspacePage(context, WorkspacePinsPage(network: n, chatId: chatId), 'pins:$chatId')),
     if (w.offers(WorkspaceFeature.topic) && !ch.thread) Choice('Change the topic', Lucide.pencil, () => askCircleWords(context, title: 'Topic of #${ch.name}', initial: ch.topic, hint: 'No topic', then: (topic) => w.setTopic(chatId, topic).catchError((Object e) {
@@ -123,6 +126,25 @@ class _Page extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final aside = context.findAncestorWidgetOfExactType<_WorkspaceAside>();
+    if (aside != null) {
+      return ColoredBox(
+        color: t.color('app-graphite-aside'),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(height: GhostPage.barOf(t), child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
+            child: Row(children: [
+              Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textAt(t.lenOf('1rem'), weight: 'bold', color: t.color('app-ink')))),
+              ...actions,
+              IconTap(key: const ValueKey('workspace-aside-close'), icon: Lucide.x, label: 'Close', onPressed: aside.close, size: 17, box: 36),
+            ]),
+          )),
+          Container(height: t.len('glacier-hairline'), color: t.color('app-rule')),
+          if (field != null) Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 4), child: field),
+          Expanded(child: body),
+        ]),
+      );
+    }
     return GhostPage(
       title: title,
       subtitle: subtitle,
@@ -399,7 +421,9 @@ class _WorkspaceMembersPageState extends State<WorkspaceMembersPage> {
                             );
                           }
                           final p = people[i];
-                          return WorkspacePersonRow(key: ValueKey('people-row-${p.id}'), member: p, presence: _w.memberPresence(p.id), onPress: () => _press(p));
+                          final n = widget.network;
+                          if (p.avatar == null && n is AccountHelper) n.requestFace(p.id, workspace: widget.workspace);
+                          return WorkspacePersonRow(network: n, key: ValueKey('people-row-${p.id}'), member: p, presence: _w.memberPresence(p.id), onPress: () => _press(p));
                         },
                       ),
       ),
@@ -424,8 +448,9 @@ Future<void> writeTo(BuildContext context, InboxNetwork n, String workspace, Wor
 
 /// Someone's row: their face with a dot while they are on, their name, username and what they say they are doing.
 class WorkspacePersonRow extends StatelessWidget {
-  const WorkspacePersonRow({super.key, required this.member, required this.onPress, this.presence = ''});
+  const WorkspacePersonRow({super.key, this.network, required this.member, required this.onPress, this.presence = ''});
   final WorkspaceMember member;
+  final InboxNetwork? network;
   final String presence;
   final VoidCallback onPress;
 
@@ -443,7 +468,7 @@ class WorkspacePersonRow extends StatelessWidget {
         color: state.hovered || state.pressed ? t.color('app-paper-2') : null,
         padding: EdgeInsets.symmetric(horizontal: t.space(4), vertical: t.space(2)),
         child: Row(children: [
-          WorkspacePersonFace(member: p, size: 36, active: on),
+          WorkspacePersonFace(network: network, member: p, size: t.graphite ? 28 : 36, active: on),
           SizedBox(width: t.space(3)),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -478,8 +503,9 @@ class _Tag extends StatelessWidget {
 
 /// Someone's face, with a green dot at its corner while they are on.
 class WorkspacePersonFace extends StatelessWidget {
-  const WorkspacePersonFace({super.key, required this.member, required this.size, this.active = false});
+  const WorkspacePersonFace({super.key, this.network, required this.member, required this.size, this.active = false});
   final WorkspaceMember member;
+  final InboxNetwork? network;
   final double size;
   final bool active;
 
@@ -490,7 +516,7 @@ class WorkspacePersonFace extends StatelessWidget {
     return SizedBox.square(
       dimension: size,
       child: Stack(clipBehavior: Clip.none, children: [
-        Avatar(people: [Person(address: 'slack-person:${member.id}', name: member.name, photo: member.avatar)], size: size, presence: false),
+        Avatar(people: [Person(address: '${network?.id ?? 'slack'}:${member.id}', name: member.name, photo: network?.faceOf(member.id) ?? member.avatar)], size: size, presence: false),
         if (active)
           PositionedDirectional(
             end: -1,
@@ -572,7 +598,7 @@ class _WorkspaceProfilePageState extends State<WorkspaceProfilePage> {
         padding: EdgeInsets.only(bottom: t.space(8) + MediaQuery.paddingOf(context).bottom),
         children: [
           SizedBox(height: t.space(4)),
-          Center(child: WorkspacePersonFace(key: const ValueKey('profile-face'), member: p, size: 96, active: on)),
+          Center(child: WorkspacePersonFace(network: widget.network, key: const ValueKey('profile-face'), member: p, size: 96, active: on)),
           SizedBox(height: t.space(3)),
           Center(child: Text(p.name, textAlign: TextAlign.center, style: pageText(t, t.fontSize('xl'), weight: 'bold', color: t.color('app-ink')))),
           if (p.title.isNotEmpty) Center(child: Text(p.title, textAlign: TextAlign.center, style: pageText(t, t.fontSize('sm'), color: t.color('app-ink-2')))),
@@ -641,6 +667,7 @@ class _FoundRow extends StatelessWidget {
     final ch = w?.channelOf(chatId);
     final where = ch != null ? '#${ch.name}' : (network.chats.where((c) => c.id == chatId).firstOrNull?.title ?? '');
     final when = m.date.millisecondsSinceEpoch > 0 ? shortWhen(m.date) : '';
+    final pin = t.graphite && onMenu != null;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onSecondaryTap: onMenu,
@@ -649,8 +676,13 @@ class _FoundRow extends StatelessWidget {
         onLongPress: onMenu,
         semanticLabel: '${m.sender}, $where, ${m.text}',
         builder: (context, state) => Container(
-          color: state.hovered || state.pressed ? t.color('app-paper-2') : null,
-          padding: EdgeInsets.symmetric(horizontal: t.space(4), vertical: t.space(2) + 2),
+          margin: pin ? const EdgeInsets.fromLTRB(12, 12, 12, 0) : null,
+          decoration: BoxDecoration(
+            color: state.hovered || state.pressed ? t.color(pin ? 'app-paper-3' : 'app-paper-2') : pin ? t.color('app-paper-2') : null,
+            borderRadius: pin ? BorderRadius.circular(9) : null,
+            border: pin ? Border.all(color: t.color('app-rule')) : null,
+          ),
+          padding: pin ? const EdgeInsets.all(13) : EdgeInsets.symmetric(horizontal: t.space(4), vertical: t.space(2) + 2),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text([if (m.sender.isNotEmpty) m.sender else (m.mine ? 'You'.t : ''), where, when].where((s) => s.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('xs'), weight: 'semibold', color: t.color('app-ink-3'))),
             SizedBox(height: t.space(1) - 2),
@@ -819,7 +851,7 @@ class _WorkspacePinsPageState extends State<WorkspacePinsPage> {
                   : ListView.builder(
                       padding: EdgeInsets.only(bottom: t.space(6) + MediaQuery.paddingOf(context).bottom),
                       itemCount: pins.length,
-                      itemBuilder: (context, i) => _FoundRow(key: ValueKey('pin-${pins[i].id}'), network: widget.network, chatId: widget.chatId, message: pins[i], onMenu: () => _menu(pins[i])),
+                      itemBuilder: (context, i) => _FoundRow(key: ValueKey('pin-${pins[i].id}'), network: widget.network, chatId: widget.chatId, message: pins[i], onMenu: () => _menu(pins[i])).controlMotion(context, ControlEffect.pins, order: i, value: pins[i].id, onInsert: i < 3),
                     ),
     );
   }
@@ -938,8 +970,27 @@ List<Widget> workspaceChatActions(BuildContext context, InboxNetwork n, String c
   ];
 }
 
-/// A workspace's page opened from a chat that is open: over it, so the chat is one step back.
-void openWorkspaceAside(BuildContext context, Widget page, String key) => push<void>(context, (_) => page);
+/// The shell handles resizing and restores the chat when an overlay closes.
+void openWorkspaceAside(BuildContext context, Widget page, String key) {
+  final shell = AppShell.maybeOf(context);
+  if (context.tokens.graphite && shell != null && AppShell.wideOf(context)) {
+    if (shell.asideOpen == key) {
+      shell.closeAside(key);
+      return;
+    }
+    if (shell.openAside(ShellAside(id: key, builder: (_, close) => _WorkspaceAside(close: close, child: page)))) return;
+  }
+  push<void>(context, (_) => page);
+}
+
+class _WorkspaceAside extends StatelessWidget {
+  const _WorkspaceAside({required this.close, required this.child});
+  final VoidCallback close;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
 
 /// What plugins are told of a workspace's chat.
 WorkspaceChatPlace? workspaceChatPlace(InboxNetwork n, String chatId) {

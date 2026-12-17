@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter, Te
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
+import 'interaction_motion.dart';
 import '../art/app_icon.dart';
 import '../art/lucide.g.dart';
 import '../art/lucide_more.dart';
@@ -336,7 +337,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               PaneSection(children: [
                 SettingRow(
                   key: const ValueKey('feedback-type'),
-                  icon: AppIcon(_iconOf(_type), size: 18),
+                  icon: AppIcon(_iconOf(_type), size: 18).controlMotion(context, ControlEffect.feedback, value: _type),
                   iconWash: _iconWash(t),
                   label: 'What is it?',
                   value: Text(_type.label),

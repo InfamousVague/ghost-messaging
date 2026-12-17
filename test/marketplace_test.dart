@@ -4,7 +4,7 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ghost_messaging/l10n/words.dart' show Tr, Translated, Words;
+import 'package:ghost_messaging/l10n/words.dart' show Tr, Words;
 import 'package:ghost_messaging/app_state.dart';
 import 'package:ghost_messaging/kit/settings_kit.dart' show SettingRow, SettingsFindableMark;
 import 'package:ghost_messaging/looks.dart';
@@ -19,27 +19,23 @@ import 'package:ghost_messaging/ui/conversations.dart';
 import 'package:ghost_messaging/ui/market/marketplace_screen.dart';
 import 'package:ghost_messaging/ui/nav_bar.dart';
 import 'package:ghost_messaging/ui/nav_style.dart';
+import 'package:ghost_messaging/ui/plugins_page/spotlight.dart';
 import 'package:ghost_messaging/ui/plugins_page/plugins_page.dart';
 import 'package:ghost_messaging/ui/settings.dart';
 import 'package:ghost_messaging/ui/shell.dart';
 import 'package:glacier/glacier.dart';
 
 import 'support/list_harness.dart';
+import 'support/space_call_harness.dart' show SpaceHarness;
 import 'support/market_fakes.dart';
 
-/// Settings › Plugins (lib/ui/shell.dart, lib/ui/market/marketplace_screen.dart, lib/plugins/settings.dart; Matt,
-/// 2026-12-04: "remove shop and rename it to plugins and place it under settings"): what was the Marketplace's ring
-/// (2026-11-20) is a row at the head of Settings' list, its list of sections the page that row opens, beside Settings'
-/// list or over it, each row's page over that; the sections offered as the device and its choices stand; the updates
-/// counted on the Settings ring; and the ways in from outside Settings (a plugin's own section, a search's hit, a tab's
-/// menu, a key, the API) opening Discover, or another of its pages, with Plugins marked. The store itself keeps the
-/// Marketplace's name.
+/// The standalone Plugins catalog, the Settings shortcut and plugin deep links.
 Finder _key(String k) => find.byKey(ValueKey(k));
 
 const _phone = Size(412, 892), _wide = Size(1000, 760);
 
 /// Plugins' row on Settings' list.
-Finder _pluginsRow() => find.descendant(of: find.byType(SettingsScreen), matching: find.byWidgetPredicate((w) => w is SettingsSectionRow && w.label == 'Plugins'.t));
+Finder _pluginsRow() => find.descendant(of: find.byType(SettingsScreen), matching: find.byType(SettingsCatalogAction));
 
 /// [lang]'s words as the app loads them (Words.use): English → its translation, from the language files themselves.
 Map<String, String> _wordsOf(String lang) {
@@ -47,7 +43,7 @@ Map<String, String> _wordsOf(String lang) {
   final there = Words.parseArb(File('assets/l10n/app_$lang.arb').readAsStringSync());
   return {
     for (final e in there.entries)
-      if (en[e.key] case final english? when e.value.trim().isNotEmpty) english: e.value,
+      if (e.value.trim().isNotEmpty) ?en[e.key]: e.value,
   };
 }
 
@@ -99,10 +95,10 @@ void main() {
 
   Finder page(String title) => find.byWidgetPredicate((w) => w is PluginsPage && w.title == title);
 
-  testWidgets('no Marketplace ring in any navigation: Plugins is the first row of Settings\' list', (tester) async {
+  testWidgets('Plugins has a rail destination and stays in the Settings header for every navigation style', (tester) async {
     await frame(tester);
     expect(_key('rail-marketplace'), findsNothing);
-    for (final id in ['new', 'contacts', 'settings']) {
+    for (final id in ['new', 'contacts', 'plugins', 'settings']) {
       expect(_key('rail-$id'), findsOneWidget, reason: id);
     }
     for (final style in [NavStyle.dock, NavStyle.classic]) {
@@ -114,24 +110,200 @@ void main() {
     await tester.tap(_key('rail-settings'));
     await settle(tester);
     final rows = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(SettingsSectionRow));
-    expect(tester.widget<SettingsSectionRow>(rows.first).label, 'Plugins', reason: 'at the very top of the list');
+    expect(tester.widget<SettingsSectionRow>(rows.first).label, 'Profile & account');
+    expect(tester.getCenter(_pluginsRow()).dy, lessThan(tester.getTopLeft(rows.first).dy));
     expect(_pluginsRow(), findsOneWidget);
   });
 
-  testWidgets('the Settings ring counts the updates waiting, and Plugins\' row says how many', (tester) async {
+  testWidgets('rail Plugins shows Spotlight across the full pane and each plugin only once', (tester) async {
+    await SpaceHarness.load(tester);
+    await ready();
+    state.setTheme('dark');
+    await pumpScreen(tester, await loadSheet(tester), const AppShell(), state,
+        size: const Size(1280, 860), platform: 'desktop', theme: 'dark');
+    await tester.tap(_key('rail-plugins'));
+    await settle(tester);
+    expect(shell().settingsOpen, isFalse);
+    expect(shell().canToggleSide, isFalse);
+    expect(tester.widget<NavRing>(_key('rail-plugins')).shown, isTrue);
+    expect(tester.getSize(_key('plugins-home')).width, greaterThan(1150));
+    expect(find.byType(PluginSpotlight), findsOneWidget);
+    expect(_key('plugins-pane'), findsNothing);
+    for (final id in ['translate', 'codes', 'spam']) {
+      expect(_key('plugins-card-$id'), findsOneWidget);
+      expect(find.descendant(of: find.byType(PluginSpotlight), matching: _key('plugins-card-$id')), findsOneWidget);
+    }
+    final lead = tester.getRect(_key('plugins-card-translate'));
+    final codes = tester.getRect(_key('plugins-card-codes'));
+    final spam = tester.getRect(_key('plugins-card-spam'));
+    expect(codes.left, greaterThan(lead.right));
+    expect(lead.top, codes.top);
+    expect(lead.bottom, closeTo(spam.bottom, 0.1));
+    expect(_key('plugins-shelf-circles'), findsOneWidget);
+    if (autoUpdateGoldenFiles) {
+      await expectLater(find.byType(AppShell), matchesGoldenFile('../build/plugin-layouts/spotlight-desktop.png'));
+    }
+    await tester.tap(_key('rail-home'));
+    await settle(tester);
+    expect(_key('plugins-home'), findsNothing);
+    await tester.tap(_key('rail-plugins'));
+    await settle(tester);
+    expect(find.byType(PluginSpotlight), findsOneWidget);
+  });
+
+  testWidgets('Spotlight search narrows the grid, opens a detail pane and keeps the query in Added', (tester) async {
+    await frame(tester, size: _wide);
+    await tester.tap(_key('rail-plugins'));
+    await settle(tester);
+    final search = find.descendant(of: _key('market-search'), matching: find.byType(EditableText));
+    await tester.enterText(search, 'Translate');
+    await settle(tester);
+    await tester.tap(_key('plugins-card-translate'));
+    await settle(tester);
+    expect(_key('plugins-detail-translate'), findsOneWidget);
+    expect(find.byType(PluginSpotlight), findsNothing);
+    await tester.tap(_key('rail-plugins'));
+    await settle(tester);
+    expect(tester.widget<EditableText>(search).controller.text, 'Translate');
+    expect(_key('plugins-card-codes'), findsNothing);
+    expect(_key('plugins-detail-translate'), findsOneWidget);
+    await tester.tap(_key('plugins-detail-close'));
+    await settle(tester);
+    await tester.tap(_key('plugins-add-translate'));
+    await settle(tester);
+    await tester.tap(_key('market-row-added'));
+    await settle(tester);
+    expect(_key('plugins-added-translate'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Spotlight filters the catalog and closes a detail when its category changes', (tester) async {
+    await frame(tester, size: _wide);
+    shell().plugins();
+    await settle(tester);
+    await tester.tap(_key('market-categories'));
+    await settle(tester);
+    await tester.tap(find.text('Safety').last);
+    await settle(tester);
+    expect(find.byType(PluginSpotlight), findsNothing);
+    expect(_key('plugins-card-codes'), findsNothing);
+    expect(_key('plugins-card-spam'), findsOneWidget);
+    await tester.tap(_key('plugins-card-quiet'));
+    await settle(tester);
+    expect(_key('plugins-detail-quiet'), findsOneWidget);
+    await tester.tap(_key('market-categories'));
+    await settle(tester);
+    await tester.tap(find.text('All categories').last);
+    await settle(tester);
+    expect(_key('plugins-detail-quiet'), findsNothing);
+    expect(find.byType(PluginSpotlight), findsOneWidget);
+    await tester.tap(_key('rail-settings'));
+    await settle(tester);
+    expect(_key('plugins-home'), findsNothing);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+  });
+
+  testWidgets('phone Spotlight stacks the recommendations and adds a plugin in place', (tester) async {
+    await SpaceHarness.load(tester);
+    await frame(tester, size: const Size(390, 844));
+    await tester.tap(_key('rail-plugins'));
+    await settle(tester);
+    expect(tester.getTopLeft(_key('plugins-card-codes')).dy, greaterThan(tester.getBottomLeft(_key('plugins-card-translate')).dy));
+    expect(find.byType(PluginSpotlight), findsOneWidget);
+    if (autoUpdateGoldenFiles) {
+      await expectLater(find.byType(AppShell), matchesGoldenFile('../build/plugin-layouts/spotlight-phone.png'));
+    }
+    final height = tester.getSize(_key('plugins-card-translate')).height;
+    await tester.tap(_key('plugins-add-translate'));
+    await settle(tester);
+    expect(_key('plugins-added-translate'), findsOneWidget);
+    expect(tester.getSize(_key('plugins-card-translate')).height, height);
+    expect(_key('plugins-detail-translate'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await settle(tester);
+    expect(_key('rail-plugins').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('Spotlight reflows on a narrow RTL phone and opens plugin pages', (tester) async {
+    await SpaceHarness.load(tester);
+    await ready();
+    await relay.list(billsPack());
+    await tester.runAsync(() => market.refresh(force: true));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.45;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, await loadSheet(tester), const AppShell(), state,
+        size: const Size(320, 780), direction: TextDirection.rtl);
+    await tester.tap(_key('rail-plugins'));
+    await settle(tester);
+    expect(_key('plugins-card-xbills'), findsOneWidget);
+    expect(_key('plugins-pane'), findsNothing);
+    expect(tester.takeException(), isNull);
+    if (autoUpdateGoldenFiles) {
+      await expectLater(find.byType(AppShell), matchesGoldenFile('../build/plugin-layouts/spotlight-rtl.png'));
+    }
+    await tester.ensureVisible(_key('plugins-card-codes'));
+    await settle(tester);
+    await tester.tap(_key('plugins-card-codes'));
+    await settle(tester);
+    expect(_key('plugins-detail-codes'), findsOneWidget);
+  });
+
+  testWidgets('Graphite catalog shows a single search and the live plugin list', (tester) async {
+    await SpaceHarness.load(tester);
+    await ready();
+    state..setTheme('dark')..set(NavStyle.pref, NavStyle.rail.name);
+    final sheet = await loadSheet(tester);
+    await pumpScreen(tester, sheet, const AppShell(), state, size: const Size(1110, 800), platform: 'desktop');
+    shell().settings('plugins');
+    await settle(tester);
+    expect(_key('market-search'), findsOneWidget);
+    expect(_key('plugins-search'), findsNothing);
+    expect(_key('plugins-card-codes'), findsOneWidget);
+    expect(_key('plugins-featured'), findsOneWidget);
+    expect(find.byType(PluginSpotlight), findsOneWidget);
+    if (autoUpdateGoldenFiles) await expectLater(find.byType(AppShell), matchesGoldenFile('../build/catalog-graphite.png'));
+    await tester.tap(_key('market-categories'));
+    await settle(tester);
+    await tester.tap(find.text('For circles').last);
+    await settle(tester);
+    expect(_key('plugins-shelf-circles'), findsOneWidget);
+    expect(_key('plugins-card-codes'), findsNothing);
+  });
+
+  testWidgets('a narrow RTL catalog keeps all three tabs usable at larger text sizes', (tester) async {
+    await SpaceHarness.load(tester);
+    await addStore(await ready(), billsPack());
+    await relay.list(billsPack(version: '1.1.0'));
+    await tester.runAsync(() => market.refresh(force: true));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.45;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, await loadSheet(tester), const AppShell(), state,
+        size: const Size(320, 720), direction: TextDirection.rtl);
+    shell().settings('plugins');
+    await settle(tester);
+    for (final tab in ['added', 'updates', 'discover']) {
+      await tester.tap(_key('market-row-$tab'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(_key('market-search'), findsOneWidget);
+    }
+  });
+
+  testWidgets('the Plugins ring counts the updates waiting, and the Settings shortcut says how many', (tester) async {
     await addStore(await ready(), billsPack());
     await relay.list(billsPack(version: '1.1.0'));
     await tester.runAsync(() => market.refresh(force: true));
     await frame(tester);
-    expect(tester.widget<NavRing>(_key('rail-settings')).item.count, 1);
+    expect(tester.widget<NavRing>(_key('rail-plugins')).item.count, 1);
+    expect(tester.widget<NavRing>(_key('rail-settings')).item.count, 0);
     await tester.tap(_key('rail-settings'));
     await settle(tester);
-    expect(find.descendant(of: _pluginsRow(), matching: find.textContaining('1 update waiting')), findsOneWidget);
+    expect(find.descendant(of: _pluginsRow(), matching: find.byWidgetPredicate((w) => w is Text && w.semanticsLabel == '1 update waiting')), findsOneWidget);
     // Updated, nothing waits.
     expect((await market.update(market.updates.single.listing)).ok, isTrue);
     await settle(tester);
-    expect(tester.widget<NavRing>(_key('rail-settings')).item.count, 0);
-    expect(find.descendant(of: _pluginsRow(), matching: find.textContaining('waiting')), findsNothing);
+    expect(tester.widget<NavRing>(_key('rail-plugins')).item.count, 0);
+    expect(find.descendant(of: _pluginsRow(), matching: find.byWidgetPredicate((w) => w is Text && w.semanticsLabel != null)), findsNothing);
   });
 
   // One or more, in English and in other languages: the app's own words, translated whole, as the language files have
@@ -152,14 +324,14 @@ void main() {
       }
       await tester.runAsync(() => market.refresh(force: true));
       await frame(tester);
-      expect(tester.widget<NavRing>(_key('rail-settings')).item.count, ids.length);
+      expect(tester.widget<NavRing>(_key('rail-plugins')).item.count, ids.length);
       await tester.tap(_key('rail-settings'));
       await settle(tester);
-      expect(find.descendant(of: _pluginsRow(), matching: find.textContaining(line)), findsOneWidget);
+      expect(find.descendant(of: _pluginsRow(), matching: find.byWidgetPredicate((w) => w is Text && w.semanticsLabel == line)), findsOneWidget);
     });
   }
 
-  testWidgets('wide: Plugins\' page in the pane beside Settings\' list, its row marked; a row\'s page over it, and back', (tester) async {
+  testWidgets('wide: Plugins opens directly to Discover and switches shelves in place', (tester) async {
     await frame(tester, size: _wide);
     await tester.tap(_key('rail-settings'));
     await settle(tester);
@@ -170,27 +342,28 @@ void main() {
     final hub = find.byType(MarketplaceScreen);
     expect(hub, findsOneWidget);
     expect(tester.getRect(hub).left, greaterThanOrEqualTo(tester.getRect(find.byType(SettingsScreen)).right - 1), reason: 'beside the list, not over it');
-    expect(tester.widget<SettingsSectionRow>(_pluginsRow()).selected, isTrue);
+    expect(tester.widget<SettingsCatalogAction>(_pluginsRow()).selected, isTrue);
     expect(tester.widget<NavRing>(_key('rail-settings')).shown, isTrue);
-    // Its band and search, at the head of its own page.
-    expect(_key('plugins-entry'), findsOneWidget);
+    // Discover and its search are already visible.
+    expect(page('Discover'), findsOneWidget);
     expect(_key('market-search'), findsOneWidget);
     expect(find.descendant(of: hub, matching: find.bySemanticsLabel('Back')), findsNothing, reason: 'beside the list, as any section\'s page');
-    // A row's page over it, in the pane, Plugins still marked.
+    // Switching shelves keeps the same page, search and sidebar selection.
     await tester.tap(_key('market-row-added'));
     await settle(tester);
     expect(page('Added'), findsOneWidget);
     expect(tester.getRect(page('Added')).left, greaterThanOrEqualTo(tester.getRect(find.byType(SettingsScreen)).right - 1));
     expect(shell().settingsSection.value, 'plugins');
-    expect(tester.widget<SettingsSectionRow>(_pluginsRow()).selected, isTrue);
-    await tester.tap(find.bySemanticsLabel('Back').last);
+    expect(tester.widget<SettingsCatalogAction>(_pluginsRow()).selected, isTrue);
+    expect(_key('market-search'), findsOneWidget);
+    await tester.tap(_key('market-row-discover'));
     await settle(tester);
     expect(page('Added'), findsNothing);
     expect(hub, findsOneWidget);
     expect(shell().settingsOpen, isTrue);
   });
 
-  testWidgets('a phone: Plugins\' page over Settings\' list with its band and search; a row\'s page over it, and back', (tester) async {
+  testWidgets('a phone: switch shelves, filter the current shelf and go back to Settings', (tester) async {
     await frame(tester);
     await tester.tap(_key('rail-settings'));
     await settle(tester);
@@ -198,21 +371,14 @@ void main() {
     await settle(tester);
     expect(find.byType(MarketplaceScreen), findsOneWidget);
     expect(shell().settingsSection.value, 'plugins');
-    expect(_key('plugins-entry'), findsOneWidget);
+    expect(page('Discover'), findsOneWidget);
     expect(_key('market-search'), findsOneWidget);
     await tester.tap(_key('market-row-added'));
     await settle(tester);
     expect(page('Added'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Back').last);
-    await settle(tester);
-    expect(page('Added'), findsNothing);
-    expect(find.byType(MarketplaceScreen), findsOneWidget);
-    // The band opens Discover.
-    await tester.tap(_key('plugins-entry'));
+    await tester.tap(_key('market-row-discover'));
     await settle(tester);
     expect(page('Discover'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Back').last);
-    await settle(tester);
     // Back from Plugins' page is Settings' list.
     await tester.tap(find.bySemanticsLabel('Back').last);
     await settle(tester);
@@ -222,53 +388,70 @@ void main() {
     expect(_pluginsRow().hitTestable(), findsOneWidget);
     await tester.tap(_pluginsRow());
     await settle(tester);
-    // Its search finds a section by its words.
-    await tester.enterText(find.descendant(of: _key('market-search'), matching: find.byType(EditableText)), 'submit');
+    // Author tools are grouped away from the shelves.
+    await tester.tap(_key('market-tools'));
     await settle(tester);
     expect(_key('market-row-submit'), findsOneWidget);
-    expect(_key('market-row-discover'), findsNothing);
-    expect(_key('plugins-entry'), findsNothing);
+    expect(_key('market-docs'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await settle(tester);
     // And plugins, by name, tag or who made them: a listing among them, opening Discover at its page.
     await relay.list(billsPack());
     await tester.runAsync(() => market.refresh(force: true));
     await tester.enterText(find.descendant(of: _key('market-search'), matching: find.byType(EditableText)), 'maya');
     await settle(tester);
-    expect(_key('market-hit-xbills'), findsOneWidget);
-    await tester.tap(_key('market-hit-xbills'));
+    expect(_key('plugins-card-xbills'), findsOneWidget);
+    await tester.tap(_key('market-row-added'));
+    await settle(tester);
+    expect(_key('plugins-card-xbills'), findsNothing, reason: 'uninstalled listing');
+    expect(_key('plugins-nothing'), findsOneWidget);
+    await tester.tap(_key('market-row-discover'));
+    await settle(tester);
+    expect(_key('plugins-shelf-found'), findsOneWidget);
+    await tester.tap(_key('plugins-card-xbills'));
     await settle(tester);
     await settle(tester);
     expect(_key('plugins-detail-xbills'), findsOneWidget);
     expect(_key('plugins-detail-reviewed'), findsOneWidget);
   });
 
-  // As the Marketplace's own pages could be (GMFB-79), until they were Plugins' pages pushed over its list (review,
-  // 2026-12-04): a finger drags a row's page back off on a phone; beside the list it stays.
-  testWidgets('on a phone a finger pulls a row\'s page back off Plugins\' page; beside Settings\' list it stays', (tester) async {
+  testWidgets('a swipe backs out of the catalog on a phone, while the wide pane stays', (tester) async {
+    for (final size in [_phone, _wide]) {
+      await frame(tester, size: size);
+      shell().settings('plugins');
+      await settle(tester);
+      await tester.tap(_key('market-row-added'));
+      await settle(tester);
+      final at = tester.getTopLeft(page('Added'));
+      await tester.timedDragFrom(Offset(at.dx + 40, 400), const Offset(330, 0), const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(page('Added'), size == _phone ? findsNothing : findsOneWidget);
+    }
+  });
+
+  testWidgets('Updates can be filtered and stays open after the last update', (tester) async {
+    await addStore(await ready(), billsPack());
+    await relay.list(billsPack(version: '1.1.0'));
+    await tester.runAsync(() => market.refresh(force: true));
     await frame(tester);
-    await tester.tap(_key('rail-settings'));
+    shell().settings('plugins');
     await settle(tester);
-    await tester.tap(_pluginsRow());
+    await tester.tap(_key('market-row-updates'));
     await settle(tester);
-    await tester.tap(_key('market-row-added'));
+    expect(_key('market-update-bills'), findsOneWidget);
+    final field = find.descendant(of: _key('market-search'), matching: find.byType(EditableText));
+    await tester.enterText(field, 'unrelated');
     await settle(tester);
-    expect(page('Added'), findsOneWidget);
-    await tester.timedDragFrom(const Offset(40, 500), const Offset(330, 0), const Duration(milliseconds: 600));
+    expect(_key('market-update-bills'), findsNothing);
+    expect(_key('market-update-all'), findsNothing);
+    await tester.enterText(field, '');
     await settle(tester);
-    expect(page('Added'), findsNothing);
-    expect(find.byType(MarketplaceScreen), findsOneWidget);
-    expect(shell().settingsSection.value, 'plugins');
-    // Wide: the same drag leaves the page where it is, beside the list.
-    await frame(tester, size: _wide);
-    await tester.tap(_key('rail-settings'));
+    expect((await market.update(market.updates.single.listing)).ok, isTrue);
     await settle(tester);
-    await tester.tap(_pluginsRow());
+    expect(_key('market-updates-none'), findsOneWidget);
+    await tester.tap(_key('market-row-discover'));
     await settle(tester);
-    await tester.tap(_key('market-row-added'));
-    await settle(tester);
-    final at = tester.getTopLeft(page('Added'));
-    await tester.timedDragFrom(Offset(at.dx + 40, 400), const Offset(330, 0), const Duration(milliseconds: 600));
-    await settle(tester);
-    expect(page('Added'), findsOneWidget);
+    expect(_key('market-row-updates'), findsNothing);
   });
 
   // Opened from inside one of Plugins' pages, still one of its pages over it (review, 2026-12-04: these two were pushed
@@ -332,11 +515,15 @@ void main() {
     await frame(tester, size: _wide);
     shell().settings('plugins');
     await settle(tester);
-    expect(_key('market-row-dev'), findsNothing);
     expect(_key('market-row-review'), findsNothing);
+    await tester.tap(_key('market-tools'));
+    await settle(tester);
+    expect(_key('market-row-dev'), findsNothing);
     state.setFlag('dev_mode', true);
     await settle(tester);
     expect(_key('market-row-dev'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await settle(tester);
     expect(_key('market-row-review'), findsNothing, reason: 'not the admin');
     await tester.runAsync(() => Me.instance.start(MemoryMeStore()..set('me_username', 'matt'), ValueNotifier(0), () => null));
     addTearDown(() => tester.runAsync(() => Me.instance.start(MemoryMeStore(), ValueNotifier(0), () => null)));
@@ -351,7 +538,7 @@ void main() {
     shell().plugins(section: 'dev');
     await settle(tester);
     expect(_key('market-dev-manage'), findsOneWidget);
-    expect(tester.widget<SettingsSectionRow>(_pluginsRow()).selected, isTrue, reason: 'Plugins marked on Settings\' list');
+    expect(tester.widget<SettingsCatalogAction>(_pluginsRow()).selected, isTrue, reason: 'Plugins marked on Settings\' list');
     state.setFlag('dev_mode', false);
     await settle(tester);
     await settle(tester);
@@ -367,7 +554,7 @@ void main() {
     await frame(tester);
     shell().settings('plugins');
     await settle(tester);
-    for (final k in ['market-row-submit', 'market-row-mine', 'market-row-dev', 'market-docs']) {
+    for (final k in ['market-tools', 'market-row-submit', 'market-row-mine', 'market-row-dev', 'market-docs']) {
       expect(_key(k), findsNothing, reason: k);
     }
     expect(find.text('MAKE YOUR OWN'), findsNothing);
@@ -402,7 +589,7 @@ void main() {
     await settle(tester);
     expect(find.byType(MarketplaceScreen), findsNothing);
     expect(shell().settingsSection.value, isNot('plugins'));
-    expect(tester.widget<SettingsSectionRow>(_pluginsRow()).selected, isFalse);
+    expect(tester.widget<SettingsCatalogAction>(_pluginsRow()).selected, isFalse);
   });
 
   testWidgets('in the classic style on a phone the pill goes under Plugins\' pages, as under Settings\'', (tester) async {
@@ -451,7 +638,7 @@ void main() {
     await settle(tester);
     expect(shell().settingsSection.value, 'plugins');
     expect(find.byType(MarketplaceScreen), findsOneWidget);
-    expect(page('Discover'), findsNothing);
+    expect(page('Discover'), findsOneWidget);
   });
 
   testWidgets('asked for before the first frame, it opens once there is a frame', (tester) async {
@@ -546,6 +733,8 @@ void main() {
     await frame(tester, size: _wide);
     shell().settings('plugins');
     await settle(tester);
+    await tester.tap(_key('market-tools'));
+    await settle(tester);
     expect(find.descendant(of: _key('market-row-dev'), matching: find.text('1 not loading')), findsOneWidget);
     await tester.tap(_key('market-row-dev'));
     await settle(tester);
@@ -561,6 +750,8 @@ void main() {
     // One that loads beside it: counted and listed apart.
     await addDev(here, billsPack(id: 'mytickets', name: 'Tickets mine'));
     shell().settings('plugins');
+    await settle(tester);
+    await tester.tap(_key('market-tools'));
     await settle(tester);
     expect(find.descendant(of: _key('market-row-dev'), matching: find.text('1 loaded · 1 not loading')), findsOneWidget);
     await tester.tap(_key('market-row-dev'));
@@ -614,7 +805,7 @@ void main() {
     expect(shell().settingsSection.value, 'you');
     expect(find.byType(MarketplaceScreen), findsNothing);
     expect(find.byType(PluginsPage), findsNothing);
-    expect(tester.widget<SettingsSectionRow>(find.descendant(of: find.byType(SettingsScreen), matching: find.byType(SettingsSectionRow)).first).label, 'Plugins');
+    expect(tester.widget<SettingsSectionRow>(find.descendant(of: find.byType(SettingsScreen), matching: find.byType(SettingsSectionRow)).first).label, 'Profile & account');
   });
 
   testWidgets('the Settings ring\'s menu has Plugins, opening its page', (tester) async {
@@ -629,15 +820,15 @@ void main() {
     expect(find.byType(MarketplaceScreen), findsOneWidget);
   });
 
-  testWidgets('the keyboard\'s Plugins command (primary and 5) opens Settings › Plugins', (tester) async {
+  testWidgets('the keyboard\'s Plugins command (primary and 5) opens the rail destination', (tester) async {
     await frame(tester, size: _wide);
     final primary = Platform.isMacOS ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft;
     await tester.sendKeyDownEvent(primary);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
     await tester.sendKeyUpEvent(primary);
     await settle(tester);
-    expect(shell().settingsOpen, isTrue);
-    expect(shell().settingsSection.value, 'plugins');
+    expect(shell().settingsOpen, isFalse);
+    expect(tester.widget<NavRing>(_key('rail-plugins')).shown, isTrue);
     expect(find.byType(MarketplaceScreen), findsOneWidget);
   });
 
@@ -652,7 +843,7 @@ void main() {
     expect(shell().settingsSection.value, 'plugins');
     expect(_key('market-submit'), findsOneWidget);
     expect(find.descendant(of: _key('market-submit-loaded'), matching: find.textContaining('bills · 1.0.0')), findsOneWidget);
-    expect(tester.widget<SettingsSectionRow>(_pluginsRow()).selected, isTrue, reason: 'Plugins marked on Settings\' list');
+    expect(tester.widget<SettingsCatalogAction>(_pluginsRow()).selected, isTrue, reason: 'Plugins marked on Settings\' list');
     final sid = relay.store.put(packBytes(billsPack()), status: 'submitted');
     shell().plugins(section: 'mine', arg: sid);
     await settle(tester);

@@ -6,6 +6,7 @@
 library;
 
 import 'dart:async';
+import '../interaction_motion.dart';
 import '../../analytics/analytics.dart';
 import '../../platform_info.dart';
 import 'dart:math' as math;
@@ -411,7 +412,7 @@ class _NewCircleScreenState extends State<NewCircleScreen> {
             final friends = _buddies.roomFriends;
             return _form([
                 // The circle as it will look: its face, name and first spaces.
-                Center(child: CircleFace(key: const ValueKey('new-circle-face'), hue: _hue, icon: _icon, picture: _picture, size: 76, selected: _picture == null)),
+                Center(child: CircleFace(key: const ValueKey('new-circle-face'), hue: _hue, icon: _icon, picture: _picture, size: 76, selected: _picture == null).controlMotion(context, ControlEffect.identity, value: (_hue, _icon))),
                 SizedBox(height: t.space(2)),
                 Text(name, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('xl'), weight: 'bold')),
                 SizedBox(height: t.space(2)),
@@ -613,7 +614,7 @@ class _NewCircleSpaceScreenState extends State<NewCircleSpaceScreen> {
 /// Someone in a circle, as its settings list them.
 @immutable
 class CirclePerson {
-  const CirclePerson({required this.id, required this.name, this.owner = false, this.admin = false, this.here = false, this.me = false, this.hue, this.roleName, this.status = '', this.room, this.nameplate = ''});
+  const CirclePerson({required this.id, required this.name, this.owner = false, this.admin = false, this.here = false, this.me = false, this.hue, this.roleName, this.roleId, this.status = '', this.room, this.nameplate = '', this.voice});
   final String id;
   final String name;
   final bool owner, admin;
@@ -624,9 +625,11 @@ class CirclePerson {
   /// In the circle's room, or one of its spaces, now.
   final bool here;
 
-  /// Their highest role's name, where they hold one of the circle's own roles: what the members list groups them
-  /// under while they are on (Matt, 2026-11-29: "refresh the users list on circles to be more like discord").
-  final String? roleName;
+  /// The highest custom role. Two roles can have the same display name.
+  final String? roleName, roleId;
+
+  /// The voice space and the participant key used by its audio levels, which can differ from [id].
+  final ({VoiceChannel channel, String id})? voice;
 
   /// What they say of themselves now, where a space they are in heard it: their status, else what they are playing.
   final String status;
@@ -647,11 +650,12 @@ class CirclePerson {
 /// Everyone [c] knows of: its owner and admins, whoever is in its room or one of its spaces now, and whoever has
 /// written in its spaces; each by the name they last gave, owner first, then admins, then the rest by name. A circle
 /// keeps no list of members (holding its link is being in it), so this is who has been seen.
-List<CirclePerson> circlePeople(Circle c) {
+List<CirclePerson> circlePeople(Circle c, {bool includeVoice = false}) {
   final voice = Voice.instance;
   final me = Circles.instance.signer?.id ?? voice.me;
   final m = c.manifest;
-  final ids = <String>{if (m.ownerId.isNotEmpty) m.ownerId, for (final id in m.adminGrants.keys) if (m.granted(id)) id};
+  final ownerNow = m.ownerId;
+  final ids = <String>{if (ownerNow.isNotEmpty) ownerNow, for (final id in m.adminGrants.keys) if (m.granted(id)) id};
   final here = <String>{...Circles.instance.presentIn(c)};
   final names = <String, String>{};
   // What each one present says of themselves: their status, else their game.
@@ -661,6 +665,8 @@ List<CirclePerson> circlePeople(Circle c) {
   // The nameplate each one present wears, as their greeting said.
   final plates = <String, String>{};
   final circles = Circles.instance;
+  final calls = <String, ({VoiceChannel channel, String id})>{};
+  String same(String id) => id == ownerNow ? id : circles.sameAs(id);
   // Who came in by another circle of a blend (lib/circles/blend.dart), as their message or greeting is tagged: no member
   // of this one. Listed while the blend lasts ([guests]), but never kept as seen here, so they go with it; and where the
   // blend has ended, not listed at all ([strangers]) and taken out of who was seen, as builds before kept them (Matt,
@@ -672,6 +678,21 @@ List<CirclePerson> circlePeople(Circle c) {
   String? ownPlace(VoiceChannel ch) => ch.blend ? circles.blends.tagFor(ch)?.id : blendHostId;
   bool another(BlendTag? tag, String? own) => tag != null && own != null && tag.id != own;
   for (final ch in c.channels) {
+    // Match the space sidebar. A joined call supersedes the relay's last
+    // participant list, including while arriving or leaving another space.
+    if (includeVoice && ch.hasVoice) {
+      final session = voice.session;
+      if (session != null && session.channel.room == ch.room) {
+        if (me != null) calls[me] = (channel: ch, id: 'me');
+        for (final id in session.members.keys) {
+          calls[same(id)] = (channel: ch, id: id);
+        }
+      } else {
+        for (final id in voice.inChannel(ch)) {
+          calls.putIfAbsent(same(id), () => (channel: ch, id: id));
+        }
+      }
+    }
     final room = voice.hangoutFor(ch);
     if (room == null) continue;
     final own = ownPlace(ch);
@@ -720,7 +741,6 @@ List<CirclePerson> circlePeople(Circle c) {
   // A device's id from before it spoke as its identity is that identity (Circles.sameAs; Matt, 2026-11-19: every
   // computer had been "a new matt"): one person, not two.
   // The owner's own id stays its own: the row says Owner only where that one is, as the powers go by it.
-  String same(String id) => id == m.ownerId ? id : circles.sameAs(id);
   for (final e in [...names.entries]) {
     if (same(e.key) != e.key) names.putIfAbsent(same(e.key), () => e.value);
   }
@@ -751,7 +771,6 @@ List<CirclePerson> circlePeople(Circle c) {
   // Put out by its owner or an admin, banned (Circles.removeMember) or kicked and not back (Circles.kickMember): no
   // longer among its members.
   folded.removeWhere((id) => id != me && circles.isOut(c, id));
-  final ownerNow = m.ownerId;
   String nameOf(String id) {
     if (id == me) return 'You';
     final said = names[id];
@@ -760,10 +779,18 @@ List<CirclePerson> circlePeople(Circle c) {
     return known == 'Someone' ? 'Someone (${id.length > 6 ? id.substring(0, 6) : id})' : known;
   }
 
-  final people = [
-    for (final id in folded)
-      if (id.isNotEmpty) CirclePerson(id: id, name: nameOf(id), owner: id == ownerNow, admin: id != ownerNow && m.granted(id), here: id == me || hereNow.contains(id), me: id == me, hue: m.nameHueOf(id), roleName: m.rolesOf(id).firstOrNull?.name, status: saying[id] ?? '', room: roomOf[id], nameplate: id == me ? Me.instance.cosmetics.nameplate : (plates[id] ?? '')),
-  ];
+  final people = <CirclePerson>[];
+  for (final id in folded) {
+    if (id.isEmpty) continue;
+    final role = m.rolesOf(id).firstOrNull;
+    people.add(CirclePerson(
+      id: id, name: nameOf(id), owner: id == ownerNow, admin: id != ownerNow && m.granted(id),
+      here: id == me || hereNow.contains(id) || calls.containsKey(id), me: id == me,
+      hue: m.nameHueOf(id), roleName: role?.name, roleId: role?.id,
+      status: id == me ? Me.instance.status : saying[id] ?? '', room: roomOf[id], voice: calls[id],
+      nameplate: id == me ? Me.instance.cosmetics.nameplate : (plates[id] ?? ''),
+    ));
+  }
   // As the roles stand (Matt, 2026-11-18: "permission hierarchy"): the owner, admins made by hand, then by each one's
   // highest role, then everyone else; by name within each.
   final rank = {for (final p in people) p.id: m.rankOf(p.id)};
@@ -852,7 +879,9 @@ class CircleRoleTag extends StatelessWidget {
 /// The colour a circle member's name is drawn in: their highest coloured role's, as Discord does (Matt, 2026-11-18:
 /// "closer to discord server settings"); with none, the owner's and admins' red, as a space's admins
 /// (Role.defaultColor); null for a member with neither, the text's own.
-Color? circleRoleInk(Tokens t, CirclePerson p) => p.hue != null ? circleHueInk(t, p.hue!) : (p.owner || p.admin ? t.colorOf(Role.defaultColor(Role.admin)!) : null);
+Color? circleRoleInk(Tokens t, CirclePerson p) => p.hue != null ? circleHueInk(t, p.hue!) : (p.owner || p.admin ? circleAdminInk(t) : null);
+
+Color circleAdminInk(Tokens t) => t.colorOf(Role.defaultColor(Role.admin)!);
 
 /// A circle hue as words are drawn in it on this page: the look's own reading of it, as a settings row's icon.
 Color circleHueInk(Tokens t, String hue) => settingsHue(t.child(attrs: {'hue': hue}));

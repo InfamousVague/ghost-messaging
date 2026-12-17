@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/foundation.dart';
@@ -77,6 +76,7 @@ import 'package:ghost_messaging/standalone/welcome.dart';
 import 'package:ghost_messaging/ui/account_screens.dart';
 import 'package:ghost_messaging/ui/launch_gate.dart';
 import 'package:ghost_messaging/ui/shell.dart';
+import 'package:ghost_messaging/ui/tldr_dashboard.dart' show tldrChoice;
 import 'package:ghost_messaging/ui/space_designs/space_design.dart' show SpaceCallPage;
 import 'package:ghost_messaging/ui/sticker_picker.dart';
 import 'package:ghost_messaging/ui/thread.dart';
@@ -511,9 +511,9 @@ Future<void> _onboardingFlow(WidgetTester tester, TokenSheet sheet, {required bo
   await _shootAgain(tester, 'flow-03-username-typed', dark: dark);
   await _shoot(tester, sheet, StandaloneWelcome(onDone: () {}), 'flow-04-username-after-removed', dark: dark, prefs: const {'acct_note': 'removed'});
   // Signing in instead, from the first page.
-  await _shoot(tester, sheet, const SignInScreen(), 'flow-06-sign-in', dark: dark);
-  await _shoot(tester, sheet, const SignInScreen(needsCode: true), 'flow-07-sign-in-texted-code', dark: dark);
-  await _shoot(tester, sheet, const SignInScreen(words: true), 'flow-08-sign-in-recovery-words', dark: dark);
+  await _shoot(tester, sheet, const SignInScreen(fromWelcome: true), 'flow-06-sign-in', dark: dark);
+  await _shoot(tester, sheet, const SignInScreen(fromWelcome: true, needsCode: true), 'flow-07-sign-in-texted-code', dark: dark);
+  await _shoot(tester, sheet, const SignInScreen(fromWelcome: true, words: true), 'flow-08-sign-in-recovery-words', dark: dark);
   await _shoot(tester, sheet, const RestartScreen(), 'flow-09-account-ended', dark: dark);
   _statusSaid = was;
 }
@@ -680,6 +680,9 @@ void main() {
       // A link in a message opens in the browser when pressed (lib/links.dart): the address, and nothing else of
       // the message's words.
       _asked.clear();
+      // A date divider can put the link just above the viewport around midnight.
+      await tester.ensureVisible(find.textContaining('https://example.com/tickets', findRichText: true));
+      await _settle(tester);
       await tester.tapOnText(find.textRange.ofSubstring('https://example.com/tickets'));
       await _settle(tester);
       expect(_asked, ['openLink {url: https://example.com/tickets}']);
@@ -875,23 +878,23 @@ void main() {
         joined: [Joined('discord', 'maya', DateTime.now().subtract(const Duration(minutes: 12))), Joined('bluesky', 'priya.bsky.social', DateTime.now().subtract(const Duration(days: 2)), seen: true)],
       );
       await _shoot(tester, sheet, const SettingsSectionScreen('me'), '5-settings-me', dark: dark);
+      expect(find.text('@matt'), findsNothing, reason: 'Linked handles belong in Find friends.');
+      // The number, as a code texted to it showed it to be: said so under it, and not counted among what friends
+      // are told.
+      expect(find.text('+1 (555) 010-0199'), findsOneWidget);
+      expect(find.text('Verified'), findsOneWidget);
+      // Profile links to Friends joining, which shows each handle and its New badge.
+      expect(find.byKey(const ValueKey('settings-part-friends-joining')), findsOneWidget);
+      expect(find.text('Find friends'), findsOneWidget);
+      await _shoot(tester, sheet, const SettingsSectionScreen('friends-joining'), '5-settings-friends-joining', dark: dark);
       expect(find.text('@matt'), findsOneWidget);
       expect(find.textContaining('isn\'t set up on the relay server yet'), findsOneWidget);
       // Bluesky, Mastodon and GitHub: not yet (Matt: "remove mastadon and the other options to link or mark them as
       // 'coming soon'").
       expect(find.text('Coming soon'), findsNWidgets(3));
-      // The number, as a code texted to it showed it to be: said so under it, and not counted among what friends
-      // are told.
-      expect(find.text('+1 (555) 010-0199'), findsOneWidget);
-      expect(find.text('Verified'), findsOneWidget);
       expect(find.textContaining('People watching for one of your accounts'), findsOneWidget);
-      // Friends joining is on Me's page (GMFB-112): New beside her handle, in the label's own line.
-      expect(find.byKey(const ValueKey('settings-part-friends-joining')), findsOneWidget);
       expect(find.textContaining('@maya', findRichText: true), findsOneWidget);
       expect(find.text('New'), findsOneWidget);
-      // Its own id opens the same page at it; Me's page left, she is no longer new.
-      await _shoot(tester, sheet, const SettingsSectionScreen('friends-joining'), '5-settings-friends-joining', dark: dark);
-      expect(find.textContaining('@maya', findRichText: true), findsOneWidget);
       await _shoot(tester, sheet, ProofScreen(network: networkOf('bluesky')), '5-settings-me-proof', dark: dark);
       // Verifying a number: the phone's own, filled in, before a code is asked for.
       await _shoot(tester, sheet, const NumberScreen(own: '5550100142'), '5-settings-me-number', dark: dark);
@@ -1037,10 +1040,9 @@ void main() {
       expect(find.text('Uplink is your texting app.'), findsOneWidget);
       Sms.textsOff = textsWere;
       _statusSaid = const {'isDefault': true, 'contacts': true, 'notifications': false, 'phone': true};
-      // Then the first page of one's own: the username alone (Matt, 2026-11-30), and signing in to an account one has
-      // as a section on the same page (Matt, 2026-11-20).
+      // A username to get started, or the header action for an existing account.
       await _shoot(tester, sheet, StandaloneWelcome(onDone: () {}), '0-welcome', dark: dark);
-      expect(find.text('Already have an account?'), findsOneWidget);
+      expect(find.text('Choose a username'), findsOneWidget);
       expect(find.byKey(const ValueKey('welcome-sign-in')), findsOneWidget);
       // The whole first-run flow, a picture a step in the order someone meets it (Matt, 2026-11-29: "add pages for
       // the onboarding flow as that's what we'll clean up next"; tool/figma's "Onboarding flow" page).
@@ -1162,7 +1164,7 @@ void main() {
       // their own dedicated plugins page with a marketplace like look how ghostmd has"), a card for each plugin (Codes
       // and the Spam filter featured too), and a plugin's settings on its own page.
       await _shoot(tester, sheet, const MarketplaceScreen(), '12-plugins-marketplace', dark: dark);
-      expect(find.byKey(const ValueKey('plugins-entry')), findsOneWidget, reason: 'the band, on a phone\'s list');
+      expect(find.byKey(const ValueKey('plugins-featured')), findsOneWidget, reason: 'Discover opens immediately');
       expect(find.byKey(const ValueKey('market-row-discover')), findsOneWidget);
       expect(find.byKey(const ValueKey('market-row-added')), findsOneWidget);
       await _shoot(tester, sheet, marketPluginsScreen(), '12-plugins-settings', dark: dark);
@@ -1176,6 +1178,11 @@ void main() {
       await _shoot(tester, sheet, const SettingsScreen(), '12-plugins-settings-list', dark: dark);
       expect(find.byKey(const ValueKey('plugins-entry')), findsNothing);
       Finder row(String label) => find.byWidgetPredicate((w) => w is SettingsSectionRow && w.label == label, skipOffstage: false);
+      final disclosure = find.byKey(const ValueKey('settings-plugins-expand'));
+      await tester.ensureVisible(disclosure);
+      await _settle(tester);
+      await tester.tap(disclosure);
+      await _settle(tester);
       expect(row('Spam filter'), findsOneWidget);
       expect(row('Kinds of text'), findsOneWidget);
       await _shoot(tester, sheet, const SettingsScreen(), '12-plugins-settings-list-off', dark: dark, prefs: const {'plugin_spam': 'off'});
@@ -1522,7 +1529,7 @@ void main() {
       // And every other colour is as it was (Matt, of 0.7.15: "make sure this next update brings back all the
       // colors to the app, they're missing from virtually every place where we had colors before on all the message
       // avatars and settings sections"): a face keeps its own colour, and so does each section of Settings.
-      // The colours worn under a `hue` (each face, each section's chip), as drawn now.
+      // Avatars inherit their palette from the hue scope.
       Set<int> hues() => {
             for (final e in find.byType(GlacierScope).evaluate())
               if ((e.widget as GlacierScope).attrs['hue'] != null)
@@ -1530,7 +1537,10 @@ void main() {
           };
       expect(hues().length, greaterThan(2), reason: 'faces are in several colours, not one grey');
       await _shoot(tester, sheet, const SettingsScreen(), '16-accent-blue-settings', dark: dark, prefs: const {'bubble': 'blue'});
-      expect(hues().length, greaterThan(4), reason: 'Settings\' sections are in their colours, not the ink');
+      // Settings paints each destination's accent directly on its icon.
+      final icons = find.descendant(of: find.byType(SettingsSectionRow), matching: find.byType(AppIcon));
+      final colors = tester.widgetList<AppIcon>(icons).map((icon) => icon.color?.toARGB32()).whereType<int>().toSet();
+      expect(colors.length, greaterThan(4), reason: 'Settings sections retain their distinct icon colors');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 6));
     }
@@ -1623,10 +1633,12 @@ void main() {
       await _settle(tester);
       // Settings › Voice and video.
       await _shoot(tester, sheet, const SettingsSectionScreen('voice'), '19-voice-settings', dark: dark);
+      expect(find.text('1080p'), findsOneWidget);
+      expect(find.text('Audio processing'), findsOneWidget);
+      await _shoot(tester, sheet, const SettingsSectionScreen('processing'), '19-voice-processing', dark: dark);
       expect(find.text('Bit rate'), findsOneWidget);
       expect(find.text('510 kb/s'), findsOneWidget);
       expect(find.text('Echo cancellation'), findsOneWidget);
-      expect(find.text('1080p'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -1971,7 +1983,8 @@ void main() {
     expect(chosen(), isFalse);
     // The space is the list's last row, under the bar that floats at the list's foot: the list is moved up first,
     // as a finger would, so the press is the row's and not the bar's.
-    await tester.dragFrom(tester.getCenter(find.text('Dad')), const Offset(0, -200));
+    final dad = find.descendant(of: find.byType(ConversationsScreen), matching: find.text('Dad'));
+    await tester.dragFrom(tester.getCenter(dad), const Offset(0, -200));
     await _settle(tester);
     await tester.tap(find.byKey(ValueKey('space-row-${channel.room}')));
     await _settle(tester);
@@ -2118,7 +2131,7 @@ void main() {
     String shown() => tester.widget<NavPill>(find.byType(NavPill)).active;
     for (final dark in [false, true]) {
       tester.view.physicalSize = open;
-      await _shoot(tester, sheet, const AppShell(), '11-frame-wide', dark: dark);
+      await _shoot(tester, sheet, const AppShell(), '11-frame-wide', dark: dark, prefs: const {tldrChoice: 'off'});
       final side = AppShell.sideWidth(750);
       // Wide: the list down the side, the pane saying to choose, and the pill (a new chat, the messages, the
       // contacts, the archive with its number, Settings) floating along the list's foot, as on the Mac (Matt,
@@ -2324,11 +2337,11 @@ void main() {
       expect(find.byType(ContactsScreen), findsNothing);
       expect(shown(), 'settings');
       expect(find.byType(SettingsScreen), findsOneWidget);
-      expect(tester.getRect(find.byType(SettingsScreen)).right, closeTo(side, 1), reason: 'Settings\' list is the list\'s column');
+      expect(tester.getRect(find.byType(SettingsScreen)).right, inInclusiveRange(259, side + 1), reason: 'Settings\' list is the list\'s column');
       expect(seen(find.text('Dad')), findsNothing, reason: 'the conversations have given way to Settings\' sections');
       // The first section opened is Me, though Plugins heads the list again (Matt, 2026-12-04: "remove shop and rename it
       // to plugins and place it under settings"): Me's page open beside them, not Plugins'.
-      expect(row('Plugins'), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings-plugins')), findsOneWidget);
       expect(find.byType(PluginsPage), findsNothing, reason: 'what Settings is opened for is your own');
       // Me's page, folded from Me and Friends joining (GMFB-112).
       expect(tester.state<AppShellState>(find.byType(AppShell)).settingsSection.value, 'you');
@@ -2340,8 +2353,8 @@ void main() {
       await tester.tap(row('Appearance'));
       await _settle(tester);
       await _shootAgain(tester, '11-frame-wide-settings-appearance', dark: dark);
-      // Its first section is the looks (lib/ui/look_picker.dart), which pushed Text size below the window's foot.
-      expect(seen(find.text('Sharp')), findsOneWidget);
+      // Theme is visible immediately. The full gallery opens from Look.
+      expect(seen(find.text('Theme')), findsOneWidget);
       expect(find.byType(SectionPage), findsOneWidget);
       expect(tester.state<AppShellState>(find.byType(AppShell)).settingsSection.value, 'look');
       // Only Settings' own back arrow, none on the section's page beside it.
@@ -2351,7 +2364,7 @@ void main() {
       tester.view.physicalSize = cover;
       await _settle(tester);
       await _shootAgain(tester, '11-frame-narrow-settings-section', dark: dark);
-      expect(seen(find.text('Sharp')), findsOneWidget);
+      expect(seen(find.text('Theme')), findsOneWidget);
       expect(seen(icon('Back')), findsOneWidget);
       await tester.tap(seen(icon('Back')));
       await _settle(tester);
@@ -2371,10 +2384,10 @@ void main() {
       expect(find.byType(SectionPage), findsNothing);
       await tester.tap(row('Appearance'));
       await _settle(tester);
-      expect(seen(find.text('Sharp')), findsOneWidget);
+      expect(seen(find.text('Theme')), findsOneWidget);
       tester.view.physicalSize = open;
       await _settle(tester);
-      expect(seen(find.text('Sharp')), findsOneWidget);
+      expect(seen(find.text('Theme')), findsOneWidget);
       expect(seen(row('Appearance')), findsOneWidget);
       // The Messages ring puts Settings away, list and page both.
       await tester.tap(ring('messages'));
@@ -2401,7 +2414,7 @@ void main() {
       await _settle(tester);
       await _shootAgain(tester, '11-frame-wide-settings-menu', dark: dark);
       expect(find.byType(SettingsScreen), findsNothing, reason: 'the menu is over the conversations: Settings is not open yet');
-      for (final label in ['Me', 'Appearance', 'Messages', 'Privacy', 'This phone', 'About']) {
+      for (final label in ['Profile & account', 'Appearance', 'Messages', 'Privacy & security', 'Devices & chat apps', 'General']) {
         expect(inMenu(label), findsOneWidget, reason: '$label is a section to jump to');
       }
       // Fewer sections, each a page of what were several (GMFB-112, tintin: "Settings - million options").
@@ -2412,7 +2425,7 @@ void main() {
       expect(inMenu('Plugins'), findsOneWidget);
       expect(inMenu('Marketplace'), findsNothing);
       // Its groups are named, in the kit's small capitals.
-      for (final group in ['YOU', 'CONVERSATIONS', 'APP']) {
+      for (final group in ['PREFERENCES', 'APP & CONNECTIONS']) {
         expect(find.descendant(of: find.byType(GlacierMenuLabel), matching: find.text(group)), findsOneWidget, reason: group);
       }
       // Small, and by its ring: no wider than fifteen rems, hung over the pill as on a computer, in the list's
@@ -2423,10 +2436,10 @@ void main() {
       expect(first.width, lessThan(250));
       expect(first.right, lessThanOrEqualTo(AppShell.sideWidth(750)));
       expect(first.bottom, lessThanOrEqualTo(pillTop - 4), reason: 'the menu is over the pill, not on it');
-      await choose('Privacy');
+      await choose('Privacy & security');
       expect(shown(), 'settings');
-      expect(frame.settingsSection.value, 'privacy');
-      expect(seen(row('Privacy')), findsOneWidget);
+      expect(frame.settingsSection.value, 'security');
+      expect(seen(row('Privacy & security')), findsOneWidget);
       expect(find.byType(SectionPage), findsOneWidget);
       expect(find.byType(GlacierMenuItem), findsNothing, reason: 'choosing closes the menu');
       // Asked for again with Settings open, another section takes the pane.

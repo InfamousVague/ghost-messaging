@@ -22,6 +22,12 @@ String get computerWord => Sms.browser ? 'browser' : PlatformInfo.isWindows ? 'P
 /// What the desktop app is for, in its name: "the Mac", or "Windows".
 String get desktopName => Sms.browser ? 'a browser' : PlatformInfo.isWindows ? 'Windows' : PlatformInfo.isIOS ? 'the iPhone' : PlatformInfo.isLinux ? 'Linux' : 'the Mac';
 
+/// A Mac refused access. Treating this as a missing item could replace the
+/// identity, or let the app open without its configured lock.
+class KeychainUnavailable implements Exception {
+  const KeychainUnavailable();
+}
+
 /// What the app asks of the system it runs on, over the "ghost_desktop/system" channel (on a Mac and an iPhone,
 /// DeskChannels.swift): opening a link, the computer's name, the Keychain, and recording and playing voice
 /// messages. Each answers quietly (null, false, nothing) where the system has no such thing.
@@ -48,7 +54,32 @@ class MacPlatform {
         return false;
       }
     }
-    final (opener, args) = linkOpener(uri.toString(), windows: PlatformInfo.isWindows, mac: PlatformInfo.isMacOS);
+    return _openDesktop(uri.toString());
+  }
+
+  /// A voice channel shortcut for Discord's own Go Live controls. Only the
+  /// two numeric IDs cross the app boundary. Keep openLink web-only.
+  static Future<bool> openDiscordChannel(
+    String guild,
+    String channel, {
+    Future<bool> Function(String)? openNative,
+    Future<bool> Function(String)? openWeb,
+  }) async {
+    final id = RegExp(r'^[1-9][0-9]{0,19}$');
+    if (!id.hasMatch(guild) || !id.hasMatch(channel)) return false;
+    final path = '/channels/$guild/$channel';
+    if (PlatformInfo.isMacOS || PlatformInfo.isWindows || PlatformInfo.isLinux) {
+      if (await (openNative ?? _openDesktop)('discord://-$path')) return true;
+    }
+    try {
+      return await (openWeb ?? Sms.instance.openLink)('https://discord.com$path');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> _openDesktop(String address) async {
+    final (opener, args) = linkOpener(address, windows: PlatformInfo.isWindows, mac: PlatformInfo.isMacOS);
     try {
       // rundll32 says nothing of how the address went, so on Windows its starting at all is taken as opened.
       return (await Process.run(opener, args)).exitCode == 0 || PlatformInfo.isWindows;
@@ -69,6 +100,29 @@ class MacPlatform {
 
   MacPlatform._();
   static const _system = MethodChannel('ghost_desktop/system');
+
+  /// Whether the running Mac app has a stable signing team across rebuilds.
+  static Future<bool> hasSigningTeam() async {
+    try {
+      return await _system.invokeMethod<bool>('hasSigningTeam') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  static Future<T?> _keychain<T>(String method, String account, {String? value, bool strict = false}) async {
+    try {
+      return await _system.invokeMethod<T>(method, {'account': account, 'value': ?value});
+    } on PlatformException catch (e) {
+      if (e.code == 'keychain_unavailable') throw const KeychainUnavailable();
+      if (strict) rethrow;
+    } on MissingPluginException {
+      if (strict) rethrow;
+    }
+    return null;
+  }
 
   /// The number on the Mac's dock icon: how many things are unread, or nothing where all are read.
   static Future<void> setBadge(int count) async {
@@ -130,11 +184,7 @@ class MacPlatform {
         return null;
       }
     }
-    try {
-      return await _system.invokeMethod<String>('keyRead', {'account': account});
-    } catch (_) {
-      return null;
-    }
+    return _keychain<String>('keyRead', account);
   }
 
   static Future<bool> keyWrite(String account, String value) async {
@@ -145,11 +195,7 @@ class MacPlatform {
         return false;
       }
     }
-    try {
-      return await _system.invokeMethod<bool>('keyWrite', {'account': account, 'value': value}) ?? false;
-    } catch (_) {
-      return false;
-    }
+    return await _keychain<bool>('keyWrite', account, value: value) ?? false;
   }
 
   // --- the message field's own (macos/Runner/DeskChannels.swift, DeskSound.swift) --------------------------------
@@ -358,9 +404,7 @@ class MacPlatform {
       } catch (_) {}
       return;
     }
-    try {
-      await _system.invokeMethod<bool>('keyDelete', {'account': account});
-    } catch (_) {}
+    await _keychain<bool>('keyDelete', account);
   }
 
   /// Deletes [account] from the Keychain or system vault and throws if removal fails. Platforms without a native
@@ -377,14 +421,14 @@ class MacPlatform {
     }
     final bool? removed;
     try {
-      removed = await _system.invokeMethod<bool>('keyDelete', {'account': account});
+      removed = await _keychain<bool>('keyDelete', account, strict: true);
     } on MissingPluginException {
       return;
     }
     if (removed == true) return;
     final String? remaining;
     try {
-      remaining = await _system.invokeMethod<String>('keyRead', {'account': account});
+      remaining = await _keychain<String>('keyRead', account, strict: true);
     } on MissingPluginException {
       return;
     }

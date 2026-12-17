@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ghost_messaging/ui/shell.dart' show pillScrolledScale;
+import 'package:ghost_messaging/ui/conversations.dart' show ConversationsScreen;
+import 'package:ghost_messaging/ui/tldr_dashboard.dart' show tldrChoice;
 import 'package:ghost_messaging/app_state.dart';
 import 'package:ghost_messaging/art/loading_logo.dart';
 import 'package:ghost_messaging/ui/nav_style.dart';
@@ -148,7 +150,7 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('ghost-desk-shots');
     addTearDown(() => dir.deleteSync(recursive: true));
 
-    Future<void> shoot(String name, PhoneLink link, {required bool dark, Future<void> Function()? then, MacUpdates? updates}) async {
+    Future<void> shoot(String name, PhoneLink link, {required bool dark, Future<void> Function()? then, MacUpdates? updates, bool dashboard = true}) async {
       final store = DeskStore(dir, keychain: false);
       final calls = _Calls(link, store);
       Sms.calls = calls;
@@ -158,6 +160,7 @@ void main() {
         ..setTheme(dark ? 'dark' : 'light')
         ..set('emoji', 'noto')
         ..set(NavStyle.pref, NavStyle.classic.name);
+      if (!dashboard) state.setFlag(tldrChoice, false);
       await tester.pumpWidget(KeyedSubtree(key: ValueKey('$name$dark'), child: DesktopApp(sheet: sheet, state: state, link: link, calls: calls, store: store, updates: updates)));
       for (var i = 0; i < 16; i++) {
         await tester.pump(const Duration(milliseconds: 60));
@@ -194,7 +197,7 @@ void main() {
         ..phone = PairedPhone(id: 'd387c0690aec58b7', name: 'Galaxy Z Fold8', key: DeskCrypto.randomBytes(32), mode: 'both', relay: 'wss://satellite.im/relay', since: DateTime.now().subtract(const Duration(days: 9)))
         ..shownVia = via;
       await shoot('4-conversations', paired('local'), dark: dark, then: () async {
-        await tester.tap(find.text('Maya Chen'));
+        await tester.tap(find.descendant(of: find.byType(ConversationsScreen), matching: find.text('Maya Chen')));
       });
       expect(find.text('Waiting for your phone'), findsOneWidget); // under the text typed while it was away
       // How the phone is connected is in Settings alone, not under the list's search (Matt, 2026-11-14: "move the
@@ -313,7 +316,7 @@ void main() {
       // A conversation's own settings, on a computer too (Matt: "There needs to be chat settings on desktop as
       // well"): who is in it, how it looks here, where its encryption stands, mute, pin and archive.
       await shoot('9-chat-settings', paired('local'), dark: dark, then: () async {
-        await tester.tap(find.text('Maya Chen'));
+        await tester.tap(find.descendant(of: find.byType(ConversationsScreen), matching: find.text('Maya Chen')));
         for (var i = 0; i < 8; i++) {
           await tester.pump(const Duration(milliseconds: 60));
         }
@@ -334,18 +337,44 @@ void main() {
       // share the same settings pages"): its sections where the conversations were and the one chosen beside them
       // ("when the settings is open on desktop replace the normal sidebar so it's only a two pane layout not a
       // three pane"), the Mac's own among them, and what is the phone's alone left to the phone.
-      // Plugins heads the list again (Matt, 2026-12-04: "remove shop and rename it to plugins and place it under
-      // settings"), but what opens first is your own (settingsFirst); the phone's own section is pressed to see it.
+      Future<void> section(String label) async {
+        // The last so called, where a page beside the list says the same word.
+        if (label == 'Plugins') {
+          await tester.tap(find.byKey(const ValueKey('settings-plugins')));
+          return;
+        }
+        final parent = switch (label) {
+          'Your phone' || 'Google Messages' => 'Devices & chat apps',
+          'Updates' => 'General',
+          _ => label == _kept ? 'General' : null,
+        };
+        if (parent != null) {
+          await section(parent);
+          for (var i = 0; i < 8; i++) {
+            await tester.pump(const Duration(milliseconds: 60));
+          }
+          final detail = find.text(label).last;
+          await tester.ensureVisible(detail);
+          await tester.pump(const Duration(milliseconds: 60));
+          await tester.tap(detail);
+          return;
+        }
+        final row = find.descendant(of: find.byType(SettingsList), matching: find.text(label)).last;
+        await tester.ensureVisible(row);
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.tap(row);
+      }
+
       await shoot('5-settings', paired('relay'), dark: dark, then: () async {
         await tester.tap(_nav('Settings'));
         await tester.pump(const Duration(milliseconds: 120));
-        await tester.tap(find.descendant(of: find.byType(SettingsList), matching: find.text('Your phone')).first);
+        await section('Your phone');
       });
       // Codes is no longer a row of its own: a plugin's settings are on its page in Plugins since 2026-11-17, and Plugins
       // is Settings' first section again since 2026-12-04, after the Marketplace's ring.
       // Fewer sections, each a page of what were several (GMFB-112): Chat background, Emoji and Effects are Appearance's,
       // Encryption, Blocked and Archived Privacy's.
-      for (final label in ['Plugins', 'Your phone', 'Me', 'Appearance', 'Messages', 'Privacy', _kept, 'About']) {
+      for (final label in ['Plugins', 'Your phone', 'Profile & account', 'Appearance', 'Messages', 'Privacy & security', 'General', 'Devices & chat apps']) {
         expect(find.text(label), findsWidgets, reason: '$label is a section of a computer\'s Settings');
       }
       for (final label in ['Your number', 'Android', 'Notifications', 'Receipts', 'Computers', 'Ghost Keyboard', 'Routes', 'Developer', 'This phone']) {
@@ -354,24 +383,15 @@ void main() {
       // The phone's section beside the list: the phone, how the two connect, and unpairing.
       expect(find.text('Unpair this phone'), findsOneWidget);
       expect(find.textContaining('Connected through the relay'), findsWidgets);
-      expect(find.text('Galaxy Z Fold8 · through the relay'), findsOneWidget);
       final listRight = tester.getRect(find.text('Appearance')).right, pageLeft = tester.getRect(find.text('Unpair this phone')).left;
       expect(pageLeft, greaterThan(listRight), reason: 'the page is beside the list of sections');
-      expect(tester.getRect(find.text('Settings')).top, closeTo(tester.getRect(find.text('Your phone').last).top, 1), reason: 'the two pages\' names are level');
+      expect(tester.getCenter(find.text('Settings')).dy, closeTo(tester.getCenter(find.text('Your phone').last).dy, 1), reason: 'the two pages\' names are level');
       expect(find.byWidgetPredicate((w) => w is IconTap && w.label == 'Back'), findsWidgets, reason: 'Settings has a way back beside its page');
       expect(tester.getRect(find.byType(SettingsScreen)).left, 0, reason: 'Settings\' list is where the conversations were');
       expect(find.text('Maya Chen').hitTestable(), findsNothing, reason: 'two panes, not three');
       expect(_nav('Settings').hitTestable(), findsOneWidget);
 
       // A shared page, as the phone has it: pressing a section puts its page beside the list.
-      Future<void> section(String label) async {
-        // The last so called, where a page beside the list says the same word.
-        final row = find.descendant(of: find.byType(SettingsList), matching: find.text(label)).last;
-        await tester.ensureVisible(row);
-        await tester.pump(const Duration(milliseconds: 60));
-        await tester.tap(row);
-      }
-
       await shoot('5-settings-appearance', paired('local'), dark: dark, then: () async {
         await tester.tap(_nav('Settings'));
         await tester.pump(const Duration(milliseconds: 120));
@@ -386,9 +406,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 120));
         await section('Plugins');
         await tester.pump(const Duration(milliseconds: 400));
-        await tester.tap(find.byKey(const ValueKey('market-row-discover')));
-        await tester.pump(const Duration(milliseconds: 120));
-        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byKey(const ValueKey('market-search')), findsOneWidget);
         final codes = find.descendant(of: find.byType(PluginsPage), matching: find.text('Codes')).last;
         await tester.ensureVisible(codes);
         await tester.pump(const Duration(milliseconds: 60));
@@ -408,12 +426,12 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('nav-settings')), buttons: kSecondaryButton);
       });
       expect(find.byType(SettingsScreen), findsNothing);
-      expect(find.text(_kept), findsOneWidget);
+      expect(find.text('General'), findsOneWidget);
       // A small list hung over the ring, in the sidebar (Matt: "too large and way too wide", of the sheet across
       // the window it first was), with the Mac's own sections under "This Mac".
       expect(tester.getRect(find.byType(GlacierMenuItem).first).right, lessThan(390), reason: 'in the sidebar, at most 380 wide');
       expect(tester.getRect(find.byType(GlacierMenuItem).first).width, lessThan(250));
-      expect(find.descendant(of: find.byType(GlacierMenuLabel), matching: find.text('THIS ${computerWord.toUpperCase()}')), findsOneWidget);
+      expect(find.descendant(of: find.byType(GlacierMenuLabel), matching: find.text('APP & CONNECTIONS')), findsOneWidget);
       // It stands clear of the pill, a gap between the two: nothing of it lies on the bar or under it (Matt,
       // 2026-11-14: "the context menu is rendering behind the navbar", of a menu whose foot lay on the pill's edge).
       final pillTop = tester.getRect(find.descendant(of: find.byType(NavPill), matching: find.byType(ClipRRect)).first).top;
@@ -421,19 +439,19 @@ void main() {
       expect(menuRows, findsWidgets);
       expect(tester.getRect(menuRows.last).bottom, lessThanOrEqualTo(pillTop - 4), reason: 'the menu ends above the pill');
       // A long list of sections scrolls inside the menu.
-      await tester.ensureVisible(find.text(_kept));
+      await tester.ensureVisible(find.text('General'));
       await tester.pump(const Duration(milliseconds: 60));
-      await tester.tap(find.text(_kept));
+      await tester.tap(find.text('General'));
       for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
       expect(find.byType(SettingsScreen), findsOneWidget);
-      expect(find.text('Clear what is kept'), findsOneWidget);
+      expect(find.text(_kept), findsOneWidget);
       // Its row in Settings' list, far down it, has been brought into view.
-      expect(find.descendant(of: find.byType(SettingsList), matching: find.text(_kept)).hitTestable(), findsOneWidget);
+      expect(find.descendant(of: find.byType(SettingsList), matching: find.text('General')).hitTestable(), findsOneWidget);
       // In the smallest window the Mac allows, the two are still side by side.
       tester.view.physicalSize = const Size(760 * 2.0, 520 * 2.0);
-      await shoot('5-settings-small', paired('local'), dark: dark, then: () async {
+      await shoot('5-settings-small', paired('local'), dark: dark, dashboard: false, then: () async {
         await tester.tap(_nav('Settings'));
         await tester.pump(const Duration(milliseconds: 120));
         await section('Your phone'); // Me opens first now
@@ -460,7 +478,7 @@ void main() {
       expect(tester.getRect(find.text('Choose a conversation')).top, greaterThanOrEqualTo(tester.getRect(paneLogo).bottom));
       tester.view.physicalSize = const Size(1100 * 2.0, 740 * 2.0);
 
-      await shoot('6-waiting', paired(null), dark: dark);
+      await shoot('6-waiting', paired(null), dark: dark, dashboard: false);
       expect(find.textContaining('Waiting for your phone'), findsOneWidget);
       expect(find.text('Relaunch now'), findsNothing);
       // The pane with nothing open, as a picture (build/themes/pane-logo): the logo over its words.

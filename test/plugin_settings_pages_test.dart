@@ -1,6 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart' show EventChannel;
+import 'package:ghost_messaging/ui/settings_hover.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ghost_messaging/app_state.dart';
 import 'package:ghost_messaging/inbox/account_helper.dart';
@@ -17,6 +20,7 @@ import 'package:ghost_messaging/ui/nav_style.dart';
 import 'package:ghost_messaging/ui/settings.dart';
 import 'package:ghost_messaging/ui/settings_panes.dart';
 import 'package:ghost_messaging/ui/shell.dart';
+import 'package:ghost_messaging/ui/world_tiles.dart' show loadWorldOverview;
 import 'package:glacier/glacier.dart' show GlacierSwitch;
 
 import 'inbox_account_helper_test.dart' show FakeHelper;
@@ -66,7 +70,7 @@ void main() {
       ..set(NavStyle.pref, NavStyle.rail.name)
       ..setTheme(dark ? 'dark' : 'light');
     final sheet = await loadSheet(tester);
-    await pumpScreen(tester, sheet, const AppShell(), state, size: size, direction: direction);
+    await pumpScreen(tester, sheet, const AppShell(), state, size: size, direction: direction, platform: size == _wide ? 'desktop' : 'mobile');
   }
 
   Future<void> openSettings(WidgetTester tester) async {
@@ -102,19 +106,121 @@ void main() {
     expect(settingsGroupLabel(pluginPagesGroup), 'Plugins');
   });
 
+  testWidgets('Graphite desktop destinations', (tester) async {
+    await ready();
+    await tester.runAsync(loadWorldOverview);
+    await frame(tester, size: _wide, dark: true);
+    await tester.runAsync(() => precacheImage(const ResizeImage(AssetImage('assets/art/profile-panorama.webp'), width: 1200),
+        tester.element(find.byType(AppShell))));
+    await openSettings(tester);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockStreamHandler(const EventChannel('FlutterWebRTC.Event'), MockStreamHandler.inline(onListen: (_, _) {}));
+    for (final id in ['you', 'conversations', 'alerts', 'voice', 'look', 'security', 'devices', 'network', 'about-app']) {
+      shell().settings(id);
+      await settle(tester);
+      expect(_key('settings-nav-$id'), findsOneWidget);
+      if (id == 'network') {
+        expect(_key('world-overview-tiles'), findsOneWidget);
+        expect(tester.getSize(_key('routes-relay-map')).width, greaterThan(500));
+        expect(tester.getTopLeft(find.text('DIAGNOSTICS')).dy, tester.getTopLeft(find.text('SERVICES')).dy);
+      }
+      if (id == 'you') {
+        expect(_key('settings-profile-edit'), findsOneWidget);
+        expect(tester.getTopLeft(_key('settings-part-wallet')).dy, tester.getTopLeft(_key('settings-part-friends-joining')).dy);
+      }
+      if (autoUpdateGoldenFiles) await expectLater(find.byType(AppShell), matchesGoldenFile('../build/settings-$id.png'));
+      if (id == 'network') {
+        await tester.tap(_key('world-map-nearer'));
+        await settle(tester);
+        expect(_key('world-map-whole'), findsOneWidget);
+        await tester.tap(_key('world-map-whole'));
+        await settle(tester);
+        expect(_key('world-map-whole'), findsNothing);
+      }
+    }
+  });
+
+  testWidgets('Graphite opens the shared profile editor and switches between its sections', (tester) async {
+    await ready();
+    await frame(tester, size: _wide, dark: true);
+    await openSettings(tester);
+    await tester.tap(_key('settings-profile-edit'));
+    await settle(tester);
+    final editor = _key('profile-modal');
+    expect(editor, findsOneWidget);
+    for (final tab in ['Appearance', 'Identity', 'Profile']) {
+      await tester.tap(find.descendant(of: editor, matching: find.text(tab)).last);
+      await settle(tester);
+      expect(_key('profile-picture'), findsOneWidget);
+      if (autoUpdateGoldenFiles) await expectLater(editor, matchesGoldenFile('../build/settings-edit-$tab.png'));
+    }
+    await tester.tap(_key('profile-close'));
+    await settle(tester);
+    expect(editor, findsNothing);
+  });
+
+  testWidgets('Graphite applies hover immediately and keeps selection solid in every motion mode', (tester) async {
+    await ready();
+    await frame(tester, size: _wide, dark: true);
+    await openSettings(tester);
+    await tester.tap(row('Appearance'));
+    await settle(tester);
+    Finder surface(String label) => find.descendant(of: row(label), matching: find.byType(SettingsHover));
+    final voice = tester.getRect(surface('Voice & video'));
+    final selected = tester.getRect(surface('Appearance'));
+    expect(selected.top - voice.bottom, 4);
+    expect(tester.widget<SettingsHover>(surface('Appearance')).active, isTrue);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(voice.centerLeft + const Offset(12, 0));
+    await tester.pump();
+    Color fill(String label) => tester.widget<ColoredBox>(find.descendant(of: surface(label), matching: find.byType(ColoredBox)).first).color;
+    expect(fill('Voice & video').toARGB32(), 0xff212123);
+    expect(fill('Appearance'), isNot(fill('Voice & video')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getRect(surface('Voice & video')), voice);
+    expect(tester.getRect(surface('Appearance')), selected);
+    expect(tester.widget<SettingsHover>(surface('Voice & video')).active, isFalse);
+    if (autoUpdateGoldenFiles) await expectLater(find.byType(AppShell), matchesGoldenFile('../build/settings-hover.png'));
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(fill('Voice & video'), const Color(0x00000000));
+    state.set('interface_motion', 'off');
+    await settle(tester);
+    await mouse.moveTo(voice.center);
+    await tester.pump();
+    expect(fill('Voice & video').toARGB32(), 0xff212123);
+    await mouse.removePointer();
+    await tester.tap(row('Notifications & sounds'));
+    await settle(tester);
+    final sample = _key('settings-notification-preview');
+    expect(find.descendant(of: sample, matching: find.text('The desktop version is ready.')), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(SectionPage), matching: find.byType(GlacierSwitch)).first);
+    await settle(tester);
+    expect(find.descendant(of: sample, matching: find.text('New message')), findsOneWidget);
+  });
+
   for (final size in [_phone, _wide]) {
     final wide = size == _wide;
     testWidgets('${wide ? 'beside its page' : 'on a phone'}: the group heads its rows at the list\'s foot, and a row opens the plugin\'s page in Settings', (tester) async {
       await ready();
       await frame(tester, size: size);
       await openSettings(tester);
+      expect(_key('settings-plugins'), findsOneWidget);
+      expect(listed(tester).take(9), ['Profile & account', 'Messages', 'Notifications & sounds', 'Voice & video', 'Appearance', 'Privacy & security', 'Devices & chat apps', 'Routes & VPN', 'General']);
+      expect(listed(tester).skip(9).toList(), ['Codes', 'Kinds of text', 'Link previews', 'Show all']);
+      final more = _key('settings-plugins-expand');
+      await tester.ensureVisible(more);
+      await settle(tester);
+      await tester.tap(more);
+      await settle(tester);
       final rows = listed(tester);
       final heading = tester.getTopLeft(find.byKey(const ValueKey('settings-plugins-heading'), skipOffstage: false)).dy;
       final under = [for (final l in rows) if (tester.getTopLeft(row(l)).dy > heading) l];
       expect(under, containsAllInOrder(['Codes', 'Kinds of text', 'Link previews', 'Quiet hours', 'Replies', 'Spam filter']));
       expect(under, isNot(contains('Cleaner')), reason: 'nothing to set');
       expect(rows.last, under.last, reason: 'the group is the list\'s last');
-      expect(rows.first, 'Plugins', reason: 'the way to Plugins still heads the list');
+      expect(rows.first, 'Profile & account');
       if (wide) expect(shell().settingsSection.value, 'you', reason: 'Settings still opens at Me');
       await tester.ensureVisible(row('Spam filter'));
       await settle(tester);
@@ -122,10 +228,21 @@ void main() {
       await settle(tester);
       await settle(tester);
       expect(shell().settingsSection.value, 'plugin-spam');
+      expect(state.flag('settings_all_plugins', fallback: false), isFalse);
+      if (wide) {
+        expect(listed(tester), isNot(contains('Quiet hours')));
+        expect(listed(tester), contains('Spam filter'));
+      }
       expect(_key('plugin-page-switch-spam'), findsOneWidget);
       expect(find.text('Relaxed'), findsOneWidget);
       expect(find.byType(MarketplaceScreen), findsNothing, reason: 'not through the Plugins page');
-      if (wide) expect(tester.widget<SettingsSectionRow>(row('Spam filter')).selected, isTrue);
+      if (wide) {
+        expect(tester.widget<SettingsSectionRow>(row('Spam filter')).selected, isTrue);
+        expect(_key('plugin-strictness'), findsOneWidget);
+        await tester.tap(find.text('Relaxed'));
+        await settle(tester);
+        expect(find.textContaining('Three signs before a text is spam'), findsOneWidget);
+      }
     });
 
     testWidgets('${wide ? 'beside its page' : 'on a phone'}: switched off from its page, the page goes to somewhere it can be added again', (tester) async {

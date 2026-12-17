@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
+import '../interaction_motion.dart';
 import '../boned.dart';
 import '../../analytics/analytics.dart' show UsageName;
 import '../../app_state.dart';
@@ -731,7 +732,7 @@ class _PersonRow extends StatelessWidget {
             ),
             padding: EdgeInsetsDirectional.fromSTEB(_rowLeft, pad, 14, pad),
             child: Row(children: [
-              ExcludeSemantics(child: SpaceFace(key: ValueKey('tg-face-${p.id}'), call: call, person: p, size: _faceSize)),
+              ExcludeSemantics(child: SpaceFace(key: ValueKey('tg-face-${p.id}'), call: call, person: p, size: _faceSize).onActivation(context, ControlEffect.speaker, level > SpaceCall.talking, onInsert: true)),
               const SizedBox(width: _faceGap),
               Expanded(
                 child: ExcludeSemantics(
@@ -902,7 +903,7 @@ class _VideoTile extends StatelessWidget {
                         end: 0,
                         top: 0,
                         height: above,
-                        child: Center(child: ExcludeSemantics(child: SpaceFace(key: ValueKey('tg-tile-${p.id}'), call: call, person: p, size: math.min(56.0, above / 1.85)))),
+                        child: Center(child: ExcludeSemantics(child: SpaceFace(key: ValueKey('tg-tile-${p.id}'), call: call, person: p, size: math.min(56.0, above / 1.85)).onActivation(context, ControlEffect.speaker, talking, onInsert: true))),
                       ),
                     ]);
                   }),
@@ -1021,7 +1022,7 @@ class _RoundButton extends StatelessWidget {
                   height: 50,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: ground, border: on || danger ? null : Border.all(color: t.color('app-rule'))),
                   alignment: Alignment.center,
-                  child: AppIcon(icon, size: 22, wash: false, color: mark),
+                  child: AppIcon(icon, size: 22, wash: false, color: mark).controlMotion(context, ControlEffect.callTools, value: on, active: !danger),
                 ),
               ),
               const SizedBox(height: 6),
@@ -1093,7 +1094,7 @@ class _MicButton extends StatelessWidget {
                     border: live ? null : Border.all(color: locked ? t.color('app-ink-4') : t.color('app-rule'), width: locked ? 1.5 : 1),
                   ),
                   alignment: Alignment.center,
-                  child: AppIcon(icon, size: locked ? 22 : 26, wash: false, color: live ? const Color(0xFFFFFFFF) : t.color(locked ? 'app-ink-3' : 'app-ink')),
+                  child: AppIcon(icon, size: locked ? 22 : 26, wash: false, color: live ? const Color(0xFFFFFFFF) : t.color(locked ? 'app-ink-3' : 'app-ink')).controlMotion(context, ControlEffect.microphone, value: (live, deaf, locked)),
                 ),
               ),
             ]),

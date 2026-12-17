@@ -1,7 +1,7 @@
 /// The rail (NavStyle.rail; Matt, 2026-11-19: "a navigation rail version of the app. It should include the circles
 /// icons like discord and slack does for the different spaces"): a column down the window's left on every page.
 /// Home at its head (the conversations), scrolled with the rest, then each circle as its face, as Discord's servers
-/// and Slack's workspaces are, ringed in their own colour for the one open and dotted for one with something unread, and a way to start or join
+/// and Slack's workspaces are, with counts for unread messages and a way to start or join
 /// one; the app's own places at its foot, the pill's rings with their counts and their menus, all but Archive (Matt,
 /// 2026-12-04: "remove archived from the navigation rail"), which is a row at the foot of Messages. lib/ui/shell.dart
 /// puts it at the window's left and answers it.
@@ -9,7 +9,7 @@
 /// The circles and workspaces are in the order the person put them, some in folders, as Discord's servers are (Matt,
 /// 2026-12-10; lib/ui/rail_order.dart, and lib/ui/rail_folders.dart for the moving and the folders).
 ///
-/// Contacts, My files, the wallet and New are under them, the plus last, scrolling with them, and your face and Settings are a panel
+/// Contacts, My files, Wallet, Plugins and New are under them, the plus last, scrolling with them, and your face and Settings are a panel
 /// laid over the foot of the rail and the list together, as Discord's are (Matt, 2026-12-10: "also justify the +,
 /// friends buttons under the circles in the same sliding part of the navigation rail, make the profile render over the
 /// bottom of the sidebar like discord does ... but replace the notification bell with the settings button";
@@ -25,6 +25,7 @@ import 'package:flutter/services.dart' show HapticFeedback, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
+import '../kit/graphite.dart';
 import '../art/app_icon.dart';
 import '../art/lucide.g.dart';
 import '../art/lucide_more.dart';
@@ -61,7 +62,6 @@ class NavRail extends StatelessWidget {
     required this.onSelect,
     required this.onCircle,
     required this.onCircleMenu,
-    required this.onAddCircle,
     this.onFeedback,
     this.onProfile,
     this.workspaces = const [],
@@ -86,7 +86,7 @@ class NavRail extends StatelessWidget {
   /// to a file folder under the friends icon in the navigation rail instead of in the sidebar, also move the + button to
   /// the very bottom of the list of items in the navigation rail"), and the wallet under them (Matt, 2026-12-10: "add a
   /// wallet icon in the sidebar to open the wallet"; lib/ui/wallet/wallet_home.dart).
-  static const scrolled = {'new', 'contacts', 'files', 'wallet'};
+  static const scrolled = {'new', 'contacts', 'files', 'wallet', 'plugins'};
 
   /// The order the person put the circles and workspaces in, and their folders (lib/ui/rail_order.dart): each is taken
   /// and moved by a held finger or the mouse, and dropped onto another to make a folder of the two. Where it is null,
@@ -114,7 +114,7 @@ class NavRail extends StatelessWidget {
   /// The ring at its head: Home, the conversations.
   final NavItem home;
 
-  /// The app's own rings: Contacts, My files, the wallet and New under the circles ([scrolled]), the rest at its foot (unless
+  /// The app's own rings: Contacts, My files, Wallet, Plugins and New under the circles ([scrolled]), the rest at its foot (unless
   /// [foot] is false).
   final List<NavItem> items;
 
@@ -126,7 +126,6 @@ class NavRail extends StatelessWidget {
   /// A circle's menu, and the choices that move it into a folder or out of one, to go among the menu's own
   /// (GMFB-157; lib/ui/rail_folders.dart's _folderChoices).
   final void Function(Circle c, List<Choice> folders) onCircleMenu;
-  final VoidCallback onAddCircle;
 
   /// Share feedback, as a ring just above Settings (Matt, 2026-11-20: "on mobile move the share feedback button just
   /// above the settings cog in the navigation rail"); none where it is somewhere else (the Mac's title strip).
@@ -259,11 +258,11 @@ class NavRail extends StatelessWidget {
                 child: Center(
                   child: Container(
                     key: ValueKey('rail-folder-column-${folder.id}'),
-                    width: side + t.space(1) * 2,
+                    width: side + (t.graphite ? 4 : t.space(1) * 2),
                     decoration: BoxDecoration(
-                      color: bevel ? null : _folderInk(t, folder.hue).withValues(alpha: 0.14),
+                      color: bevel ? null : t.graphite && folder.hue.isEmpty ? t.color('app-paper-2') : _folderInk(t, folder.hue).withValues(alpha: 0.14),
                       border: bevel ? Border.all(color: DialupColors.of(t).dark) : null,
-                      borderRadius: BorderRadius.circular(bevel ? 0 : side * 0.3 + t.space(1)),
+                      borderRadius: BorderRadius.circular(bevel ? 0 : t.graphite ? side / 2 + 2 : side * 0.3 + t.space(1)),
                     ),
                   ),
                 ),
@@ -288,22 +287,17 @@ class NavRail extends StatelessWidget {
     return out;
   }
 
-  /// What scrolls under the circles ([scrolled]), each a little apart: Contacts, My files and the wallet under it, and the plus at the
-  /// very bottom. New's plus is the one plus there: it starts a chat, a group, a space, a circle or joins one by its
-  /// link, so the circle's own plus (New or join a circle) would only have said part of that again. Where New is not
-  /// among the rings (a rail made with none), the circle's plus.
+  /// New stays last and includes both creating and joining circles.
   List<Widget> _places(BuildContext context) {
     final t = context.tokens;
     final mine = [for (final item in items) if (scrolled.contains(item.id)) item];
     Widget ring(NavItem item) => NavRing(key: ValueKey('rail-${item.id}'), item: item, shown: item.id == active, onPressed: () => onSelect(item.id));
     final plus = mine.where((i) => i.id == 'new').firstOrNull;
-    final rest = [for (final item in mine) if (item.id != 'new') item];
+    final places = [for (final item in mine) if (item.id != 'new') item, ?plus];
     return [
-      for (final (i, item) in rest.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : t.space(2)), child: Center(child: ring(item))),
-      Padding(
-        padding: EdgeInsets.only(top: rest.isEmpty ? 0 : t.space(2)),
-        child: Center(child: plus != null ? ring(plus) : NavRing(key: const ValueKey('rail-add-circle'), item: _addCircle, shown: false, onPressed: onAddCircle)),
-      ),
+      if (t.graphite && places.isNotEmpty && (circles.isNotEmpty || workspaces.isNotEmpty))
+        Center(child: Container(width: t.len('app-rail-ring') * 0.6, height: t.len('app-line'), margin: EdgeInsets.symmetric(vertical: t.space(2)), color: t.color('app-rule'))),
+      for (final (i, item) in places.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : t.space(2)), child: Center(child: ring(item))),
     ];
   }
 
@@ -389,14 +383,10 @@ class NavRail extends StatelessWidget {
   }
 }
 
-const _addCircle = NavItem(id: 'add-circle', icon: LucideMore.circlePlus, label: 'New or join a circle', short: 'New circle');
 const _feedback = NavItem(id: 'feedback', icon: LucideMore.messageSquareWarning, label: 'Share feedback', short: 'Feedback');
 
-/// A circle in the rail: its face, ringed in its own colour (Matt, 2026-11-20: "the hover and click indicator on the
-/// rail is too similar to discords, tweak it a bit to make it our own"). Not Discord's bar at the rail's edge: a halo
-/// round the face itself, a little apart from it, in the circle's colour. Under the pointer the face lifts and a faint
-/// halo comes; the circle open has it whole, an orbit round its face; one with something unread wears a dot at its
-/// shoulder; and a red count where someone mentioned you.
+/// Graphite keeps the same hit area as themes with halos, leaving the face
+/// and any unread or mention count unobstructed.
 class _CircleRing extends StatelessWidget {
   const _CircleRing({super.key, required this.circle, required this.open, required this.onPress, required this.onMenu, this.holdMenu = true});
   final Circle circle;
@@ -423,7 +413,7 @@ class _CircleRing extends StatelessWidget {
     final circles = Circles.instance;
     final unread = circles.unread(circle);
     final mentions = circles.mentions(circle);
-    final fast = t.duration('glacier-duration-fast');
+    final fast = t.graphite ? Duration.zero : t.duration('glacier-duration-fast');
     final ease = t.curve('glacier-ease-out');
     // Under the bevelled chrome (Dial-Up, Runestone; Matt, 2026-11-27: "make sure all parts of the app are themed
     // including the circles in the navigation rail"): a square push button with the circle's face on it, as the
@@ -478,8 +468,7 @@ class _CircleRing extends StatelessWidget {
               width: NavRail.width(t),
               height: ring + (gap + halo) * 2,
               child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-                // The halo, in the circle's own colour: whole round the one open, faint under the pointer.
-                GlacierScope(
+                if (!t.graphite) GlacierScope(
                   attrs: {'hue': circle.hue},
                   child: Builder(builder: (context) {
                     final hue = settingsHue(context.tokens);
@@ -501,11 +490,9 @@ class _CircleRing extends StatelessWidget {
                   offset: gap + halo + 2,
                   color: t.color('app-ink'),
                   child: AnimatedScale(
-                    scale: state.pressed ? 0.94 : (lit && !open ? 1.05 : 1),
+                    scale: t.graphite ? 1 : state.pressed ? 0.94 : (lit && !open ? 1.05 : 1),
                     duration: fast,
                     curve: ease,
-                    // No line round a circle's face (Matt, 2026-12-04: "don't show the hairline border on the space
-                    // icons"); its picture is its edge, its hue's halo marking the one open.
                     child: CircleFace.of(circle, size: ring, selected: open, ringed: false),
                   ),
                 ),
@@ -569,7 +556,7 @@ class _WorkspaceRing extends StatelessWidget {
     final ring = t.len('app-rail-ring');
     final ws = rail.workspace;
     final unread = rail.unread, mentions = rail.mentions;
-    final fast = t.duration('glacier-duration-fast');
+    final fast = t.graphite ? Duration.zero : t.duration('glacier-duration-fast');
     final ease = t.curve('glacier-ease-out');
     const gap = _CircleRing.gap, halo = _CircleRing.halo;
     // Muted as a whole in the service (a Discord server muted there): its face stands back, as a muted channel's name
@@ -628,7 +615,7 @@ class _WorkspaceRing extends StatelessWidget {
               width: NavRail.width(t),
               height: side,
               child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-                AnimatedContainer(
+                if (!t.graphite) AnimatedContainer(
                   key: ValueKey('rail-workspace-halo-${ws.key}'),
                   duration: fast,
                   curve: ease,
@@ -644,10 +631,10 @@ class _WorkspaceRing extends StatelessWidget {
                   offset: gap + halo + 2,
                   color: t.color('app-ink'),
                   child: AnimatedScale(
-                    scale: state.pressed ? 0.94 : (lit && !open ? 1.05 : 1),
+                    scale: t.graphite ? 1 : state.pressed ? 0.94 : (lit && !open ? 1.05 : 1),
                     duration: fast,
                     curve: ease,
-                    child: Opacity(key: ValueKey('rail-workspace-face-${ws.key}'), opacity: quiet && !lit ? 0.5 : 1, child: WorkspaceFace(workspace: ws, size: ring)),
+                    child: Opacity(key: ValueKey('rail-workspace-face-${ws.key}'), opacity: quiet && !lit ? 0.5 : 1, child: t.graphite ? ClipOval(child: WorkspaceFace(workspace: ws, size: ring)) : WorkspaceFace(workspace: ws, size: ring)),
                   ),
                 ),
                 if (mentions > 0 || (unread > 0 && !open))
