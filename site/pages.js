@@ -14,9 +14,28 @@
   const shut = (but) => { for (const g of groups) if (g !== but) { g.classList.remove('is-open'); g.querySelector('button').setAttribute('aria-expanded', 'false'); } };
   for (const g of groups) {
     const b = g.querySelector('button');
-    b.addEventListener('click', (e) => { e.stopPropagation(); shut(g); b.setAttribute('aria-expanded', String(g.classList.toggle('is-open'))); });
-    g.addEventListener('mouseenter', () => { if (matchMedia('(hover: hover)').matches) { shut(g); g.classList.add('is-open'); } });
-    g.addEventListener('mouseleave', () => { if (matchMedia('(hover: hover)').matches) g.classList.remove('is-open'); });
+    let fromHover = false;
+    function show(open) {
+      if (open) shut(g);
+      g.classList.toggle('is-open', open);
+      b.setAttribute('aria-expanded', String(open));
+    }
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // A pointer entering the button already opened the menu. Keep it open on the first click.
+      show(fromHover || !g.classList.contains('is-open'));
+      fromHover = false;
+    });
+    g.addEventListener('mouseenter', () => {
+      if (matchMedia('(hover: hover)').matches && !g.classList.contains('is-open')) {
+        fromHover = true;
+        show(true);
+      }
+    });
+    g.addEventListener('mouseleave', () => {
+      fromHover = false;
+      if (matchMedia('(hover: hover)').matches) show(false);
+    });
   }
   if (groups.length) {
     document.addEventListener('click', () => shut(null));
@@ -35,21 +54,25 @@
   // Partners: the request goes to the site's own server (tool/deploy-partners.mjs), which files it on the Notion board
   // "Uplink Partnership Requests". Nothing is kept in the page.
   const form = document.querySelector('.pv-form');
+  const partner = (result) => window.uplinkStats?.('site_partner_request', { result });
+  form?.addEventListener('focusin', () => partner('started'), { once: true });
   if (form) form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    partner('submitted');
     const said = form.querySelector('.pv-form-said'), button = form.querySelector('button[type=submit]');
     const missing = [...form.querySelectorAll('[required]')].find((f) => !f.value.trim());
-    if (missing) { missing.focus(); said.textContent = 'Please fill in your name, email and what you have in mind.'; return; }
+    if (missing) { partner('missing'); missing.focus(); said.textContent = 'Please fill in your name, email and what you have in mind.'; return; }
     const email = form.elements.email;
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim())) { email.focus(); said.textContent = 'That email address doesn’t look right.'; return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim())) { partner('invalid'); email.focus(); said.textContent = 'That email address doesn’t look right.'; return; }
     const body = Object.fromEntries(['name', 'org', 'email', 'kind', 'what', 'website'].map((n) => [n, form.elements[n].value.trim()]));
     button.disabled = true; said.textContent = 'Sending…';
     try {
       const res = await fetch('/partners/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      if (res.status === 429) said.textContent = 'That’s a lot of requests from here: please try again in an hour.';
+      if (res.status === 429) { partner('rate_limited'); said.textContent = 'That’s a lot of requests from here: please try again in an hour.'; }
       else if (!res.ok) throw new Error(String(res.status));
-      else { form.reset(); said.textContent = 'Thank you. We have your request and will write back to the address you gave.'; }
+      else { partner('done'); form.reset(); said.textContent = 'Thank you. We have your request and will write back to the address you gave.'; }
     } catch {
+      partner('failed');
       said.textContent = 'That didn’t send. Please try again in a minute, or reach us on X.';
     }
     button.disabled = false;

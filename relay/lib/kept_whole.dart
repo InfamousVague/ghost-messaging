@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -26,6 +27,12 @@ class KeptWhole {
   // The number of the newest write asked for, and the one under way, which the next waits behind.
   int _asked = 0;
   Future<void>? _busy;
+  Timer? _retry;
+  bool degraded = false;
+
+  Future<void> settled() async {
+    await _busy;
+  }
 
   /// Whether a write asked for with [soon] has not reached the file yet.
   bool get waiting => _waiting > 0;
@@ -38,6 +45,7 @@ class KeptWhole {
   /// (its strings are shared, not copied) and written from there; where it can't be sent, here. [done] is told once it is the file, and not where a
   /// newer write overtook it.
   Future<void> soon(Object? Function() all, {void Function()? done}) {
+    _retry?.cancel();
     final mine = ++_asked;
     final before = _busy;
     _waiting++;
@@ -55,8 +63,15 @@ class KeptWhole {
         // Looked at and renamed in one step of this thread, so [now] can't come between.
         if (mine != _asked) return;
         tmp.renameSync(file.path);
+        degraded = false;
         done?.call();
       } catch (e) {
+        if (mine == _asked) {
+          degraded = true;
+          _retry = Timer(const Duration(seconds: 5), () {
+            if (mine == _asked) unawaited(soon(all, done: done));
+          });
+        }
         stderr.writeln('${file.path} could not be written: $e');
       } finally {
         _waiting--;
@@ -104,11 +119,14 @@ class KeptWhole {
 
   /// Writes [all] before this returns; whether it did.
   bool now(Object? all) {
+    _retry?.cancel();
     _asked++;
     try {
       _ownerOnly(file, (tmp) => _write(all, tmp));
+      degraded = false;
       return true;
     } catch (e) {
+      degraded = true;
       stderr.writeln('${file.path} could not be written: $e');
       return false;
     }
@@ -168,6 +186,12 @@ class _ToFile implements Sink<List<int>> {
 class PhoneKey {
   PhoneKey._(this._secret);
 
+  /// For a relay with no persistent data folder.
+  factory PhoneKey.temporary() {
+    final random = Random.secure();
+    return PhoneKey._(List.generate(32, (_) => random.nextInt(256)));
+  }
+
   final List<int> _secret;
 
   static final Map<String, PhoneKey?> _known = {};
@@ -217,6 +241,21 @@ class PhoneKey {
   static void forgetForTest() => _known.clear();
 
   static final _hex64 = RegExp(r'^[0-9a-f]{64}$');
+
+  /// A single 32-byte record for the existing keyed permutation. The first
+  /// half is random, the second is the padded E.164 address (up to 16 bytes).
+  /// A destination must also match the verified link's independent hash.
+  String sealDestination(String number) {
+    if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(number)) throw ArgumentError('Invalid SMS destination');
+    final random = Random.secure();
+    final record = [for (var i = 0; i < 16; i++) random.nextInt(256), ...number.padRight(16).codeUnits];
+    return seal(hexOf(record), cache: false);
+  }
+
+  String? openDestination(String kept) {
+    if (!_hex64.hasMatch(kept)) return null;
+    return String.fromCharCodes(_bytes(open(kept)).skip(16)).trimRight();
+  }
 
   List<int> _round(int n, List<int> half) => _hmac(_secret, [...utf8.encode('ghost-phone-key v1|$n|'), ...half]).sublist(0, 16);
 

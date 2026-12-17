@@ -15,7 +15,7 @@ String onCircleRelaysWords(OnCircleRelays on) => 'On {circle}\'s relays'.tf({'ci
 
 /// What doesn't work while on a circle's relays, in the language drawn now.
 String circleRelaysLimits() =>
-    'Uplink\'s relays can\'t be reached, so your circle\'s relays carry your circle chats, their history, and messages and files between members. Until Uplink\'s relays answer again, these don\'t work: people you share no circle with a relay up, signing up, usernames, notifications, and calls that need a relay to get through.'.t;
+    "Circle chats can continue here. Only history and files already copied to this relay may be available. Offline direct messages, signing up, usernames, notifications and calls that need a relay may have to wait for Uplink to reconnect.".t;
 
 /// Asked before reaching a circle's only relay up straight from this device, so its keeper sees this device's address:
 /// yes only where the person says so.
@@ -24,7 +24,7 @@ Future<bool> askCircleRelayDirect(BuildContext context, String hostName) async {
   await showChoices(
     context,
     title: '{host}\'s relay will see your IP address. Go on?'.tf({'host': hostName}),
-    choices: [Choice('Go on', Lucide.check, () => yes = true, hint: 'This circle has no second relay to hide it.')],
+    choices: [Choice('Go on', Lucide.check, () => yes = true, hint: 'Direct connects to this host while Uplink is offline.')],
   );
   return yes;
 }

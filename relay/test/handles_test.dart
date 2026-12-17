@@ -224,7 +224,7 @@ void main() {
 
   // Matt, 2026-12-11: "building in an Automod ... to prevent hate speech, racism, bad usernames".
   test('usernames: one with a slur or hate in it, however hidden, is not given; one that only looks like one is', () async {
-    for (final name in ['n1gg3r', 'nigger_king', 'Kill.All.Jews', 'f4gg0t99', 'r3tard']) {
+    for (final name in ['n1gg3r', 'nigger_king', 'Kill.All.Jews', 'f4gg0t99', 'f8ggot', 'r3tard']) {
       expect(Handles.fitName(name), isFalse, reason: name);
       await h.said(alice, {'dir': 'claim', 'name': name});
       expect(last(alice, 'claim'), allOf(containsPair('ok', false), containsPair('err', 'unfit')), reason: name);
@@ -1008,7 +1008,7 @@ void main() {
       await code(alice, hers, sent);
       expect(last(alice, 'err')!['about'], 'code');
 
-      // What is kept is the number's hash, never the number.
+      // Both the verified hash and the SMS route are sealed on disk.
       t.save();
       final kept = File('${dir.path}/handles.json').readAsStringSync();
       expect(kept, isNot(contains('5550100199')));
@@ -1044,6 +1044,8 @@ void main() {
       await text(bob, hers);
       await code(bob, hers, net.texted[hers]!);
       expect(t.linked, 1);
+      expect(t.signInDestination(alice), isNull);
+      expect(t.signInDestination(bob), hers);
       await t.said(alice, {'dir': 'hello'});
       expect(last(alice, 'hello')!['links'], isEmpty);
       await t.said(bob, {'dir': 'hello'});

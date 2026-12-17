@@ -61,6 +61,64 @@ void main() {
     three.stop();
   });
 
+  test('a damaged forwarding journal blocks new forwarding and survives shutdown', () async {
+    final file = File('${tmp.path}/forward.log')..writeAsStringSync('torn');
+    final a = TestRelay(FakeNet(clock), 'a.test', seed: 1, dataDir: tmp, hubData: tmp);
+    expect(a.fed.forwardingDegraded, isTrue);
+    await a.hub.stopAsync();
+    expect(file.readAsStringSync(), 'torn');
+  });
+
+  test('waiting for a peer survives restart and drains on reconnect', () async {
+    final net = FakeNet(clock);
+    TestRelay open() => TestRelay(net, 'a.test', seed: 1, dataDir: tmp, hubData: tmp);
+    final a = open(), b = TestRelay(net, 'b.test', seed: 2);
+    a.hub.start();
+    final alice = Install(), bob = Install();
+    await alice.signIn(a);
+    await bob.signIn(b);
+    await alice.giveHome(a);
+    alice.say({'dir': 'home', 'rec': await bob.giveHome(b)});
+    await net.settle();
+    alice.send(bob.id, [0]);
+    await net.settle();
+    net.down.add(b.url);
+    net.cut(b.url);
+    await net.settle();
+    final n = alice.send(bob.id, [8]);
+    await net.settle();
+    for (var i = 0; i < 100 && alice.answerTo(n) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(alice.answerTo(n)?['waiting'], true);
+    expect(File('${tmp.path}/forward.log').readAsStringSync(), contains('packet'));
+    expect(a.fed.forwardingPending, 1);
+    await a.hub.stopAsync();
+    final next = open();
+    expect(next.fed.forwardingPending, 1);
+    net.down.remove(b.url);
+    next.hub.start();
+    await net.pass(const Duration(seconds: 5));
+    await net.settle();
+    expect(bob.frames.last, handed(alice.id, [8]));
+    expect(next.fed.forwardingPending, 0);
+    await next.hub.stopAsync();
+    final last = open();
+    expect(last.fed.forwardingPending, 0);
+    expect(last.fed.forwardingDegraded, isFalse);
+    await last.hub.stopAsync();
+    // Compaction with no remaining packets still has an identity.
+    final journal = File('${tmp.path}/forward.log');
+    journal.writeAsStringSync('${jsonEncode({'s': '@', 'x': last.fed.id})}\n');
+    final compact = open();
+    expect(compact.fed.forwardingDegraded, isFalse);
+    await compact.hub.stopAsync();
+    journal.writeAsStringSync('${jsonEncode({'s': '@', 'x': 'another relay'})}\n');
+    final wrong = open();
+    expect(wrong.fed.forwardingDegraded, isTrue);
+    await wrong.hub.stopAsync();
+  });
+
   test('a stop with packets waiting for another relay, which live in memory alone, says the start is now', () async {
     final net = FakeNet(clock);
     final a = TestRelay(net, 'a.test', seed: 1, hubData: tmp), b = TestRelay(net, 'b.test', seed: 2);
@@ -127,6 +185,33 @@ void main() {
     await b.signInTo(two);
     expect(two.heldStore!.live, 2);
     two.stop();
+  });
+
+  test('a confirmed room batch is readable from disk before shutdown', () async {
+    final sender = Install(), hub = hubOn();
+    addTearDown(hub.stop);
+    final room = 'ab' * 16, token = 'cd' * 32;
+    await sender.signInTo(hub);
+    sender.say({'join': room, 'token': token, 'replay': 1});
+    await pumpEventQueue();
+    for (var i = 1; i <= 3; i++) {
+      sender.socket.add(Uint8List.fromList([Hub.toRoomConfirmed, ...unhex(room), 0, 0, 0, i, i]));
+    }
+    for (var i = 0; i < 100 && hub.roomCommits < 3; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await pumpEventQueue();
+    final replies = sender.said.where((m) => m['receipt'] != null);
+    expect(replies.map((m) => m['receipt']), [1, 2, 3]);
+    expect(replies.every((m) => m['kept'] == true && m['storage'] == 'disk'), isTrue);
+    expect(hub.roomPending, 0);
+    final snapshot = Directory('${tmp.path}/snapshot')..createSync();
+    for (final f in segmentsOf(tmp)) {
+      f.copySync('${snapshot.path}/${f.uri.pathSegments.last}');
+    }
+    final disk = HeldStore(snapshot);
+    expect(disk.load().map((item) => item.frame.last), [1, 2, 3]);
+    disk.close();
   });
 
   test('what a room keeps is there after a restart, for whoever joins with its token', () async {

@@ -6,6 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'kept_whole.dart';
+import 'kept_log.dart' show KeptLog;
 import 'moves.dart';
 import 'names_chain.dart';
 import 'sha256.dart';
@@ -33,7 +34,7 @@ import 'texts.dart';
 ///   spoofed"). It is the one link whose hash can be worked back, there being only so many numbers: this server
 ///   is to be thought of as knowing a linked number. So a number is told to nobody, listed or not ([_quiet]).
 /// - **What is kept** (`handles.json`): for each install, per network, the SHA-256 of the handle and of the account's
-///   number there, and the day. Never the handle itself, a name, a token, or anything else the network said. A watch
+///   number there, and the day. For verified phones only, a sign-in SMS destination sealed under the separate phone key. A watch
 ///   list is kept as the same hashes. So this file says "this install has some Discord account" and nothing about
 ///   which, to anyone who does not already know the handle to hash.
 /// - **Listed** is a switch, off until the person turns it on. Only a listed install's links are told to anyone.
@@ -42,7 +43,7 @@ import 'texts.dart';
 ///   told when they next are (at most [maxPending] kept).
 ///
 /// What it can see beyond the hub: that an install has an account on a network, and how many handles another is
-/// watching for. What it cannot do: tell anyone a person's number, key or name. None of those are here.
+/// watching for. The SMS destination stays private to this relay and the texting service.
 class Handles {
   Handles({this.dataDir, this.config = const HandlesConfig(), Fetch? fetch, DateTime Function()? now, Random? random, TextCodes? texts, this.verbose = false, this.welcome = 0})
       : _fetch = fetch ?? defaultFetch,
@@ -988,30 +989,173 @@ class Handles {
   /// The bytes of every `keep` and `curl-keep` blob held.
   int get keptBytes => _keptBytes;
 
-  /// Whether [id], at [place], may keep [grows] more bytes; counted against the place where so. Where all that may be
-  /// kept is, room is made first from what identities with no username and no connection keep, the first kept first:
-  /// a made-up identity's is let go before a person's is refused.
+  /// Never make room for a new write by deleting a different account.
   bool _mayKeep(String id, String place, int grows) {
     if (grows <= 0) return true;
+    if (_keptBytes + grows > maxKeptAll) return false;
     final now = _now().millisecondsSinceEpoch;
-    final list = _placed(place) ? (_keptBy[place] ??= []) : null;
-    if (list != null) {
+    if (_placed(place)) {
+      final list = _keptBy[place] ??= [];
       list.removeWhere((p) => now - p.at > Duration.millisecondsPerDay);
       if (list.fold<int>(0, (n, p) => n + p.bytes) + grows > keptADayAPlace) return false;
+      list.add((at: now, bytes: grows));
     }
-    if (_keptBytes + grows > maxKeptAll) {
-      for (final store in [_kept, _curl]) {
-        for (final other in store.keys.toList()) {
-          if (_keptBytes + grows <= maxKeptAll) break;
-          if (other == id || _nameOf.containsKey(other) || _here.containsKey(other)) continue;
-          _keptBytes -= store.remove(other)!.length;
-        }
-      }
-      if (_keptBytes + grows > maxKeptAll) return false;
-    }
-    list?.add((at: now, bytes: grows));
     return true;
   }
+
+  // A sealed value per domain. Legacy slots can be read by older clients.
+  // New slots are never serialized into a record an older writer replaces.
+  late final KeptLog? _journal = dataDir == null ? null : KeptLog(File('${dataDir!.path}/sync.log'), compactPast: 256);
+  final _slots = List.generate(6, (_) => <String, String>{});
+  final _changedSlots = <String, String>{};
+  final _versions = <String, String>{};
+  // Stored with the journal rather than the address of the edge. A replacement
+  // database at the same URL must not accept a cached base from its predecessor.
+  String _epoch() {
+    return _changedSlots.putIfAbsent('@', () {
+      final value = hexOf([for (var i = 0; i < 16; i++) _random.nextInt(256)]);
+      _journal?.set('@', value);
+      return value;
+    });
+  }
+
+  int conflicts = 0, quotaRefusals = 0, commits = 0;
+  int get pendingSync => _journal?.pendingCount ?? 0;
+  // Older clients echo no revision. Remember what each live connection read.
+  final _readBases = <void Function(Map<String, Object?>), Map<int, String>>{};
+  final _syncWatch = <String, Set<void Function(Map<String, Object?>)>>{};
+  bool _readFailed = false;
+  bool get syncDegraded => (_whole?.degraded ?? false) || _readFailed || (_journal?.degraded ?? false);
+  Map<String, String> _domain(int index) => index == 0 ? _kept : index == 1 ? _curl : _slots[index - 2];
+
+  void _restoreChanges() {
+    final journal = _journal;
+    if (journal == null) return;
+    final rows = journal.load(strict: true);
+    if (journal.needsSnapshot) _readFailed = true;
+    for (final e in rows.entries) {
+      if (e.key == '@' && e.value is String && (e.value as String).length == 32) {
+        _changedSlots['@'] = e.value as String;
+        continue;
+      }
+      final i = e.key.length < 2 ? null : int.tryParse(e.key.substring(0, 1));
+      if (i == null || i >= _slots.length + 2 || e.value is! String) {
+        _readFailed = true;
+        continue;
+      }
+      final value = e.value as String;
+      final target = _domain(i);
+      final id = e.key.substring(1);
+      _changedSlots[e.key] = value;
+      if (value.isEmpty) {
+        target.remove(id);
+      } else {
+        target[id] = value;
+      }
+    }
+  }
+
+  Future<bool> _commit() async {
+    final log = _journal;
+    if (log == null) return true;
+    if (_readFailed) return false;
+    if (!log.dirty && !log.degraded) return true;
+    return log.flush(standing: _changedSlots.length, all: () => _changedSlots, respectBackoff: true);
+  }
+
+  Future<void> finishSync() async {
+    await _whole?.settled();
+    if (!_readFailed) await _journal?.close(standing: _changedSlots.length, all: () => _changedSlots);
+  }
+
+  String _revision(String key, String? blob) =>
+      blob == null ? '0' : _versions[key] ??= hexOf(sha256(utf8.encode(blob)));
+
+  /// A read-only view of an old, isolated satellite store. Never register
+  /// legacy write bases, substitute another account, or forward this request.
+  Future<void> readLocal(String id, Map request, String place, void Function(Map<String, Object?>) send) async {
+    final index = request['index'];
+    if (index is! int || index < 0 || index >= _slots.length + 2 || request['rid'] is! int) {
+      send({'dir': 'err', 'about': 'edge-read', 'rid': request['rid'], 'err': 'Invalid storage index.'});
+      return;
+    }
+    await _sync(id, {
+      'dir': index == 0 ? 'kept' : index == 1 ? 'curl-kept' : 'sync-read',
+      'v': 2, 'slot': index - 2, 'rid': request['rid'],
+    }, place, (m) => send({...m, if (m['dir'] != 'err') 'dir': 'edge-read', 'index': index}));
+  }
+
+  Future<void> _sync(String id, Map req, String place, void Function(Map<String, Object?>) send) async {
+    final dir = req['dir'];
+    final slot = req['slot'];
+    final index = switch (dir) {
+      'keep' || 'kept' => 0,
+      'curl-keep' || 'curl-kept' => 1,
+      _ => slot is int && slot >= 0 && slot < _slots.length ? slot + 2 : -1,
+    };
+    final versioned = req['v'] == 2 || index >= 2;
+    void tell(Map<String, Object?> response) => send({...response, if (req['rid'] is int) 'rid': req['rid']});
+    void error(String message, [String? code]) {
+      if (code == 'conflict') conflicts++;
+      if (code == 'quota') quotaRefusals++;
+      tell({'dir': 'err', 'about': dir, 'err': message, 'code': ?code, if (code == 'storage') 'retry': true});
+    }
+    if (index < 0) return error('Unsupported sync slot.');
+    if (_readFailed) return error('Sync storage needs recovery.', 'storage');
+    final epoch = versioned ? _epoch() : null;
+    if (req['epoch'] != null && req['epoch'] != epoch) return error('The sync store changed.', 'store');
+    final key = '$index$id';
+    final store = _domain(index);
+    final write = dir == 'keep' || dir == 'curl-keep' || dir == 'sync-write';
+    if (!write) {
+      if (!await _commit()) return error('Sync storage is unavailable.', 'storage');
+      final value = store[id];
+      final rev = versioned ? _revision(key, value) : null;
+      if (!versioned) _readBases[send]?[index] = _revision(key, value);
+      final same = rev != null && req['known'] == rev;
+      return tell({'dir': dir, 'rev': ?rev, 'epoch': ?epoch, if (versioned) 'durable': _journal != null, if (same) 'unchanged': true else 'blob': value});
+    }
+    final blob = req['blob'];
+    if (blob is! String || blob.length > (index == 0 ? maxKept : maxCurl)) return error('That is more than can be kept.');
+    final previous = store[id];
+    if ((previous ?? '') != blob) {
+      final base = versioned || req.containsKey('base') ? req['base'] : _readBases[send]?[index];
+      if ((versioned || base != null) && base != _revision(key, previous)) {
+        return error('This record changed. Read it again.', 'conflict');
+      }
+      final grows = blob.length - (previous?.length ?? 0);
+      if (!_mayKeep(id, place, grows)) return error('That is more than can be kept just now. Try again tomorrow.', 'quota');
+      _keptBytes += grows;
+      if (blob.isEmpty) {
+        store.remove(id);
+        _versions.remove(key);
+      } else {
+        store[id] = blob;
+        _versions.remove(key);
+      }
+      if (_journal != null) {
+        if (index >= 2 && blob.isEmpty) {
+          _changedSlots.remove(key);
+          _journal.remove(key);
+        } else {
+          _changedSlots[key] = blob;
+          _journal.set(key, blob);
+        }
+      }
+    }
+    final rev = versioned ? _revision(key, store[id]) : null;
+    if (!await _commit()) return error('Sync storage is unavailable.', 'storage');
+    if ((store[id] ?? '') != blob) return error('This record changed. Read it again.', 'conflict');
+    _readBases[send]?[index] = _revision(key, store[id]);
+    commits++;
+    tell({'dir': dir, 'ok': true, 'epoch': ?epoch, 'rev': ?rev, if (versioned) 'durable': _journal != null});
+    if ((previous ?? '') != blob) {
+      for (final notify in [...?_syncWatch[id]]) {
+        if (notify != send) notify({'dir': 'sync-changed', 'index': index});
+      }
+    }
+  }
+
   final Map<String, List<DateTime>> _tried = {};
   Timer? _saver;
 
@@ -1024,6 +1168,33 @@ class Handles {
   /// The hash of the phone number [id] verified by a texted code, or null: who may take the invites waiting for that
   /// number (invites.dart).
   String? phoneKeyOf(String id) => _links[id]?['phone']?['k'];
+
+  PhoneKey? get _deliveryKey {
+    final dir = dataDir;
+    if (_phoneKeyLost || (dir != null && PhoneKey.off(dir))) return null;
+    return _phoneKey ??= dir == null ? PhoneKey.temporary() : PhoneKey.of(dir, make: true);
+  }
+
+  /// Only a verified, current phone link can supply a destination. Keeping it
+  /// on the link makes replacement, removal and account moves atomic with it.
+  String? signInDestination(String id) {
+    final link = _links[id]?['phone'];
+    final sealed = link?['sms'];
+    if (sealed == null) return null;
+    final number = _deliveryKey?.openDestination(sealed);
+    return number != null && wellFormed('phone', number) && keyOf('phone', number) == link!['k'] ? number : null;
+  }
+
+  /// Upgrade an older hash-only link. A device may refresh only its own
+  /// already verified number. This never changes ownership or verification.
+  void rememberDestination(String id, String number) {
+    final link = _links[id]?['phone'];
+    if (link == null || !wellFormed('phone', number) || keyOf('phone', number) != link['k']) return;
+    final key = _deliveryKey;
+    if (key == null || signInDestination(id) == number) return;
+    link['sms'] = key.sealDestination(number);
+    _changed();
+  }
 
   /// The day [id] verified the number it holds (midnight UTC), or null where it holds none. A number linked before
   /// links kept their day (2026-11) is as old as can be.
@@ -1243,8 +1414,8 @@ class Handles {
         }
       }
     } catch (e) {
-      // A file that cannot be read is started again from nothing rather than stopping the relay. What was there is
-      // set aside first, not written over at the next save: it held every username, soul and verified number (audit
+      _readFailed = true;
+      // Preserve unreadable state for restoration. It held every username, soul and verified number (audit
       // of 2026-12-11, L22).
       try {
         final aside = '${file!.path}.unreadable-${_now().millisecondsSinceEpoch}';
@@ -1253,7 +1424,8 @@ class Handles {
       } catch (_) {}
     }
     if (_secret.length != 64) _secret = hexOf([for (var i = 0; i < 32; i++) _random.nextInt(256)]);
-    _keptBytes = _kept.values.fold(0, (n, b) => n + b.length) + _curl.values.fold(0, (n, b) => n + b.length);
+    _restoreChanges();
+    _keptBytes = [_kept, _curl, ..._slots].expand((m) => m.values).fold(0, (n, b) => n + b.length);
     if (dataDir != null) {
       _copiesLooked = _now();
       PhoneKey.forgetOldCopies(dataDir!, _now());
@@ -1377,7 +1549,7 @@ class Handles {
   void save() {
     _saver?.cancel();
     _saver = null;
-    _whole?.now(_all());
+    if (!_readFailed) _whole?.now(_all());
   }
 
   /// Something kept has changed: written within two seconds, once for a run of changes, with the words made and the
@@ -1385,7 +1557,7 @@ class Handles {
   /// the relay's one thread at every change).
   void _changed() => _saver ??= Timer(const Duration(seconds: 2), () {
         _saver = null;
-        _whole?.soon(_all);
+        if (!_readFailed) _whole?.soon(_all);
       });
 
   /// Someone's Stardust changed: where the buckets are on, written now, since stardust.json is written at once and a
@@ -1419,6 +1591,7 @@ class Handles {
   /// The hub says [id] has connected: [tell] is how to say something to it, [key] the public key it proved. With
   /// several devices under one name, the one that came last is the one told what is not an answer.
   void came(String id, void Function(Map<String, Object?>) tell, {List<int>? key}) {
+    _readBases[tell] = {};
     _here[id] = tell;
     _conns[id] = (_conns[id] ?? 0) + 1;
     if (key != null) _keys[id] = base64Encode(key);
@@ -1433,6 +1606,9 @@ class Handles {
       conns.remove(tell);
       if (conns.isEmpty) _adminConns.remove(id);
     }
+    _readBases.remove(tell);
+    _syncWatch[id]?.remove(tell);
+    if (_syncWatch[id]?.isEmpty ?? false) _syncWatch.remove(id);
     if (identical(_here[id], tell)) _here.remove(id);
     final left = (_conns[id] ?? 1) - 1;
     if (left > 0) {
@@ -1498,13 +1674,19 @@ class Handles {
     final known = network is String && networks.contains(network);
     try {
       switch (said['dir']) {
+        case 'phone-route':
+          final number = said['number'];
+          if (number is String) rememberDestination(id, number);
         case 'hello':
+          if (said['sync'] == 2) (_syncWatch[id] ??= {}).add(tell);
           // Said as the app connects: how each network is linked here, what this install has, and anything that
           // happened for it while it was away (a sign-in finished, someone it watches for joined).
           tell({
             'dir': 'hello',
+            if (said['sync'] == 2) 'sync': 2,
             'ways': ways,
             'listed': _listed.contains(id),
+            if (phoneKeyOf(id) != null && _deliveryKey != null && signInDestination(id) == null) 'needPhoneRoute': true,
             'links': [for (final e in (_links[id] ?? const {}).entries) {'p': e.key, 'k': e.value['k'], 'at': e.value['at']}],
             'watching': _watch[id]?.length ?? 0,
             'souls': soulsOf(id),
@@ -1531,37 +1713,12 @@ class Handles {
             _changed();
           }
         case 'keep':
-          // The install's own sealed blob ([_kept]), replaced whole; an empty one forgets it. 'kept' hands it back.
-          final blob = said['blob'];
-          if (blob is! String || blob.length > maxKept) return err('That is more than can be kept.');
-          if (!_mayKeep(id, place, blob.length - (_kept[id]?.length ?? 0))) return err('That is more than can be kept just now. Try again tomorrow.');
-          _keptBytes += blob.length - (_kept[id]?.length ?? 0);
-          if (blob.isEmpty) {
-            _kept.remove(id);
-          } else {
-            _kept[id] = blob;
-          }
-          _changed();
-          tell({'dir': 'keep', 'ok': true});
         case 'kept':
-          tell({'dir': 'kept', 'blob': _kept[id]});
         case 'curl-keep':
-          // Keeps the account's sealed sign-in cookies in its one slot, in place of what was there; an empty one
-          // clears it.
-          final blob = said['blob'];
-          if (blob is! String || blob.length > maxCurl) return err('That is more than can be kept.');
-          if (!_mayKeep(id, place, blob.length - (_curl[id]?.length ?? 0))) return err('That is more than can be kept just now. Try again tomorrow.');
-          _keptBytes += blob.length - (_curl[id]?.length ?? 0);
-          if (blob.isEmpty) {
-            _curl.remove(id);
-          } else {
-            _curl[id] = blob;
-          }
-          _changed();
-          tell({'dir': 'curl-keep', 'ok': true});
         case 'curl-kept':
-          // What is kept in that slot, as it was given; null for nothing.
-          tell({'dir': 'curl-kept', 'blob': _curl[id]});
+        case 'sync-read':
+        case 'sync-write':
+          await _sync(id, said, place, tell);
         case 'name':
           // Whether this install has a username here: its hash, and its letters where this server has them (said with a
           // hello or a claim, for the admin's page), so an app that moved here from another relay, or whose account
@@ -1985,7 +2142,7 @@ class Handles {
   /// every account with a number from being signed in to (audit of 2026-12-11, M18). [place]: where the asker is, as
   /// the hub counts it; a number being verified is counted by it too ([textsAnHourAPlace], [textsADayAPlace]), an
   /// identity costing nothing to make.
-  Future<String?> sendCode(String id, String number, {String place = '', bool signIn = false}) async {
+  Future<String?> sendCode(String id, String number, {String place = '', bool signIn = false, String? automaticFor, bool authorized = true}) async {
     final texts = _texts;
     if (texts == null) return 'Verifying a number by text is not set up on this server yet.';
     if (_phoneKeyLost) return 'Verifying a number by text is not working on this server just now.';
@@ -1996,17 +2153,23 @@ class Handles {
     sweep();
     final to = signIn ? _textedToSignIn : _textedTo, all = signIn ? _textedSignIn : _textedAll;
     if (!_room(_textedBy[id], now, textsAnHour, textsADay)) return 'You have asked for a few codes already. Try again in an hour.';
+    // An install's remaining allowance must not reveal whether its proof
+    // was correct. Only an authorized request spends the recipient's quota.
+    if (automaticFor != null) (_textedBy[id] ??= []).add(now);
+    if (!authorized) return null;
     if (!signIn && _placed(place) && !_room(_textedFrom[place], now, textsAnHourAPlace, textsADayAPlace)) return 'A few codes have been asked for from where you are already. Try again in an hour.';
     if (!_room(to[k], now, textsAnHour, textsADay)) return 'That number has been sent a few codes already. Try again in an hour.';
     if (!_room(all, now, config.textsADay, config.textsADay)) return 'No more codes can be sent today. Try again tomorrow.';
     // Counted before it is sent: one that fails is still one asked of the service.
-    (_textedBy[id] ??= []).add(now);
+    if (automaticFor == null) (_textedBy[id] ??= []).add(now);
     if (!signIn && _placed(place)) (_textedFrom[place] ??= []).add(now);
     (to[k] ??= []).add(now);
     all.add(now);
     switch (await texts.send(number)) {
       case Texted.sent:
-        (_codeFor[k] ??= {})[id] = now;
+        // An automatic sign-in challenge is scoped to the account as well
+        // as the destination and requester. It cannot link a new phone.
+        (_codeFor[automaticFor == null ? k : '$automaticFor|$k'] ??= {})[id] = now;
         _say('${id.substring(0, 6)} was texted a code');
         return null;
       case Texted.cannot:
@@ -2021,20 +2184,36 @@ class Handles {
 
   /// Whether [code] is the one texted to [number] for [id] ([sendCode]): null where the service says it is, else why
   /// not. Only an install a code was sent for may try one, a few times an hour.
-  Future<String?> checkCode(String id, String number, Object? code) async {
+  Future<String?> checkCode(String id, String number, Object? code, {String? automaticFor}) async {
     final texts = _texts;
     if (texts == null) return 'Verifying a number by text is not set up on this server yet.';
     final typed = code is String ? code.replaceAll(RegExp(r'[\s-]'), '') : '';
     if (!wellFormed('phone', number) || !RegExp(r'^[0-9]{4,10}$').hasMatch(typed)) return 'That does not look like the code. It is the digits in the text.';
-    final k = keyOf('phone', number);
+    final hash = keyOf('phone', number);
+    final k = automaticFor == null ? hash : '$automaticFor|$hash';
     final now = _now();
     final asked = _codeFor[k]?[id];
-    if (asked == null || now.difference(asked) > codeLife) return 'Ask for a code first. One lasts ten minutes.';
+    const incorrect = 'That is not the code. Look at the text again, or ask for a new one.';
+    final pending = asked != null && now.difference(asked) <= codeLife;
+    if (!pending && automaticFor == null) return 'Ask for a code first. One lasts ten minutes.';
     if (!_room(_tried[id], now, triesAnHour, triesAnHour * 3)) return 'Too many tries. Ask for a new code in an hour.';
     (_tried[id] ??= []).add(now);
-    final right = await texts.check(number, typed);
+    // Match the error, retry budget and failure delay even when no SMS was
+    // issued. Only the requesting install can check a real code.
+    final elapsed = Stopwatch()..start();
+    bool? right;
+    try {
+      if (pending) right = await texts.check(number, typed);
+    } catch (_) {
+      right = null;
+    }
+    if (automaticFor != null && (right != true || _codeFor[k]?[id] != asked)) {
+      final remaining = const Duration(seconds: 2) - elapsed.elapsed;
+      if (!remaining.isNegative) await Future<void>.delayed(remaining);
+      return incorrect;
+    }
     if (right == null) return 'The code could not be checked just now. Try again.';
-    if (!right) return 'That is not the code. Look at the text again, or ask for a new one.';
+    if (!right || _codeFor[k]?[id] != asked) return incorrect;
     _codeFor[k]?.remove(id);
     if (_codeFor[k]?.isEmpty ?? false) _codeFor.remove(k);
     return null;
@@ -2254,6 +2433,7 @@ class Handles {
     final old = _links[id]?[network];
     if (old != null && old['a'] != a && _account[old['a']] == id) _account.remove(old['a']);
     (_links[id] ??= {})[network] = {'k': k, 'a': a, 'at': _now().toUtc().toIso8601String().substring(0, 10)};
+    if (network == 'phone') rememberDestination(id, handle);
     _account[a] = id;
     _changed();
     final told = {'p': network, 'handle': handle, 'k': k};

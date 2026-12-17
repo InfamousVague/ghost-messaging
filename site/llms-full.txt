@@ -1,12 +1,12 @@
 # Uplink: every page of the docs
 
-> Uplink is a free, open-source messenger for private text, voice and video, on Android and on Mac, Windows and Linux computers. Chats and calls with friends are encrypted on the device before they leave it, so the relays that carry them pass them along and can't read them. It is made by Satellite.im.
+> Uplink is a free, open-source messenger from Satellite.im for Android, Mac, Windows, Linux and the web. Chats and calls with friends on Uplink are encrypted end to end. The Uplink SDK also lets developers embed a shared chat room, livestream chat or a feed with comments on a website.
 
 The docs, the developer docs and the SDK's, page by page in reading order, as Markdown. The list of them is https://uplinkmessenger.com/llms.txt.
 
-# Uplink at a glance
+# Uplink Messenger and the Uplink SDK
 
-> Uplink is a free, open-source messenger for private text, voice and video, on Android and on Mac, Windows and Linux computers. Chats and calls with friends are encrypted on the device before they leave it, so the relays that carry them pass them along and can't read them. It is made by Satellite.im.
+> Uplink is a free, open-source messenger from Satellite.im for Android, Mac, Windows, Linux and the web. Chats and calls with friends on Uplink are encrypted end to end. The Uplink SDK also lets developers embed a shared chat room, livestream chat or a feed with comments on a website.
 
 ## What it is
 
@@ -18,7 +18,7 @@ The docs, the developer docs and the SDK's, page by page in reading order, as Ma
 ## Where it runs, and what it costs
 
 - Android (an APK from the site), Mac, Windows, Linux (.deb for Ubuntu and Debian, .tar.gz for any other), and in a browser with nothing to install. A computer pairs with your phone by scanning a code.
-- Free, downloaded straight from [the site](https://uplinkmessenger.com/#get). The apps keep themselves up to date.
+- Free, downloaded straight from [the site](https://uplinkmessenger.com/download/). The apps keep themselves up to date.
 - Signing up needs no phone number.
 
 ## Encryption
@@ -32,6 +32,12 @@ The docs, the developer docs and the SDK's, page by page in reading order, as Ma
 
 - Twenty relays on six continents, linked to each other: use the nearest, and friends on any of them still reach you. A space's last month waits on the relay, still sealed, for whoever was away.
 - Anyone can run a relay: [Uplink Relay](https://uplinkmessenger.com/docs/host-relay/) on a Mac or a server for your circles, or [a whole one of your own](https://uplinkmessenger.com/docs/self-hosting/). See [Uplink's relays](https://uplinkmessenger.com/docs/relays/).
+
+## Website chat and developer tools
+
+- Add a [live chat widget](https://uplinkmessenger.com/docs/sdk/web/) with two lines of HTML. Visitors join from a browser. See the [React example](https://uplinkmessenger.com/docs/sdk/web/#react) and [Next.js example](https://uplinkmessenger.com/docs/sdk/web/#next).
+- Create a space in [Uplink Admin](https://uplinkmessenger.com/docs/sdk/dashboard/). Anyone with the link can read the room. Share only the room link and keep the owner key private.
+- Use the [Uplink SDK](https://uplinkmessenger.com/docs/sdk/) for custom chat interfaces, bots and moderation. Check [package versions](https://uplinkmessenger.com/docs/sdk/install/) and the [SDK repository](https://github.com/UplinkMessenger/uplink-sdk) for available features.
 
 ## Open source, and who makes it
 
@@ -63,7 +69,7 @@ Uplink is one app for the people you talk to: your texts, your friends on Uplink
 
 ## Start here
 
-[**Install the app**Android, Mac, Windows or Linux, and what to say yes to.](https://uplinkmessenger.com/docs/install/) [**The first time you open it**The welcome, and whether Uplink takes over your texts.](https://uplinkmessenger.com/docs/first-run/) [**Your account**Create one, keep your recovery words safe, sign in elsewhere.](https://uplinkmessenger.com/docs/account/) [**Circles**A group with its own spaces: chat, voice, files and texts.](https://uplinkmessenger.com/docs/circles/) [**Plugins**Extras for your messages, built in and from other developers.](https://uplinkmessenger.com/docs/plugins/) [**Your texts on a computer**Pair the Mac, Windows or Linux app with your phone.](https://uplinkmessenger.com/docs/pairing/) [**Build a plugin**Make your own, try it in Developer mode, and submit it.](https://uplinkmessenger.com/docs/build-a-plugin/) [**Developer docs**How the app is built, both APIs, and a Postman collection.](https://uplinkmessenger.com/docs/developer/) [**Uplink SDK**Give your platform a chat on Uplink, from TypeScript, Rust, Go or Dart.](https://uplinkmessenger.com/docs/sdk/)
+[**Install the app**Android, Mac, Windows or Linux, and what to say yes to.](https://uplinkmessenger.com/docs/install/) [**The first time you open it**The welcome, and whether Uplink takes over your texts.](https://uplinkmessenger.com/docs/first-run/) [**Your account**Create one, keep your recovery words safe, sign in elsewhere.](https://uplinkmessenger.com/docs/account/) [**Circles**A group with its own spaces: chat, voice, files and texts.](https://uplinkmessenger.com/docs/circles/) [**Plugins**Extras for your messages, built in and from other developers.](https://uplinkmessenger.com/docs/plugins/) [**Your texts on a computer**Pair the Mac, Windows or Linux app with your phone.](https://uplinkmessenger.com/docs/pairing/) [**Build a plugin**Make your own, try it in Developer mode, and submit it.](https://uplinkmessenger.com/docs/build-a-plugin/) [**Developer docs**How the app is built, both APIs, and a Postman collection.](https://uplinkmessenger.com/docs/developer/) [**Embed live chat on your website**Try the chat widget and copy the HTML for a room, livestream or feed.](https://uplinkmessenger.com/docs/sdk/web/) [**Uplink SDK**Give your platform a chat on Uplink, from TypeScript, Rust, Go or Dart.](https://uplinkmessenger.com/docs/sdk/)
 
 ## Finding your way around
 
@@ -240,7 +246,7 @@ Source: https://uplinkmessenger.com/docs/install/
 
 > Get Uplink on an Android phone, a Mac, a Windows PC or a Linux computer.
 
-Uplink comes straight from [satellite.im](https://satellite.im/), not an app store, and keeps itself up to date once it's installed. Or open it in a browser with nothing to install: [In a browser](https://uplinkmessenger.com/docs/install/#web).
+Uplink comes straight from [uplinkmessenger.com](https://uplinkmessenger.com/download/), not an app store, and keeps itself up to date once it's installed. Or open it in a browser with nothing to install: [In a browser](https://uplinkmessenger.com/docs/install/#web).
 
 ## On an Android phone
 
@@ -1512,7 +1518,7 @@ Source: https://uplinkmessenger.com/docs/plugins/
 
 > Add plugins for yourself, built in or from other developers, and built-in ones for a whole circle.
 
-Plugins are extras you choose: sort your texts, translate them, record calls, watch together. Some are on from the start; others you add when you want them. They're all in **Settings › Plugins**, the first row of Settings. Everything a plugin does happens on your device unless its page says otherwise.
+Use **Settings › Plugins** for optional tools such as Live captions and Soundboard. Everyday message, call and presence controls have their own settings pages. See [where each feature lives](https://uplinkmessenger.com/docs/plugins/#all).
 
 ## Open Plugins
 
@@ -1540,9 +1546,9 @@ Besides the built-in plugins, the Marketplace (the plugins in **Settings › Plu
 
 - Their cards say who made them, **By @maya**, with the **Reviewed** mark; their pages say **Reviewed by Uplink**. Built-in plugins say **Built in**.
 - Adding one asks first, in a sheet that says everything it can do, made from the plugin itself: [what a plugin may do](https://uplinkmessenger.com/docs/plugin-permissions/).
-- They only ever see texts from numbers not in your contacts, on the one device they're added on: **Reads texts from numbers not in your contacts**. Never your contacts' texts, group texts, encrypted texts, your own, chats on other networks, or circles and spaces, and nothing at all while Uplink can't read your contacts. And they **Can't reach the internet**: a button you press can open the plugin's page in your browser, or copy words to your clipboard.
+- Text filters only see texts from numbers not in your contacts, on the one device they're added on: **Reads texts from numbers not in your contacts**. Never your contacts' texts, group texts, encrypted texts, your own, chats on other networks, or circles and spaces, and nothing at all while Uplink can't read your contacts. And they **Can't reach the internet**: a button you press can open the plugin's page in your browser, or copy words to your clipboard.
 - They never act on a text with a sign-in code in it.
-- **Built-in plugins sort first: a text Codes, Spam filter or a kind of Kinds of text takes stays theirs.** To let a plugin's tab have bills or parcels, switch off that kind in **Settings › Plugins › Discover › Kinds of text**.
+- A visible conversation can also appear in an extra tab. It keeps its primary category and contributes to the unread count once.
 - Something wrong with one? **Report this plugin** on its page. Every report is read.
 - They aren't on iPhone: "Plugins from other developers aren't on iPhone."
 
@@ -1551,47 +1557,51 @@ Want to make one? [Build a plugin](https://uplinkmessenger.com/docs/build-a-plug
 ## Updates
 
 - When a plugin you've added has a new version, Settings' ring shows a number, and **Settings › Plugins › Updates** lists it, with what's new and **Update**. **Update all** updates those that can't do anything more than before. With none waiting it says **Everything's up to date**.
-- An update that can do more than the version you have asks first: "Update Trips?", with only what it can now do.
+- Read the update details before choosing **Update**. If the app detects new abilities, it lists them for confirmation.
 - A plugin's page says **Update to 1.1.0** too, where one is waiting. Updates are never put in without you, and an update keeps a plugin on or off as you had it.
 - A plugin that's withdrawn from the Marketplace switches itself off, and the app says so. Its page gives the reason and offers **Remove**. One this version of the app can't check or run says why on its page, marked **Withdrawn** or **Not working** on its card, with **Remove**.
 
 ## For a whole circle
 
-Some built-in plugins (marked **Circle** below) can be turned on for everyone in a circle, so every member has them in its spaces without adding them. Whoever may change the circle turns them on in **Circle settings › Plugins**. Plugins from other developers are for one device, and can't be turned on for a circle.
+For features with circle scope, open **Circle settings › Plugins**. A circle admin controls availability for the whole circle. For a circle-only tool, **Choose circle** lists the circles you can manage.
 
 *Picture of the app: Circle settings › Plugins.*
 
-## Every built-in plugin
+## Where to find each feature
 
-| Plugin | What it does | Starts |
-| --- | --- | --- |
-| [Record call](https://uplinkmessenger.com/docs/record-call/) | Record a call, a named track for each voice. Circle. | Off |
-| [Scribe](https://uplinkmessenger.com/docs/scribe/) | Write out a recording, who said what. Circle. | Off |
-| [Live captions](https://uplinkmessenger.com/docs/live-captions/) | Everyone's words in a call, as they're said. Circle. | Off |
-| [Watch together](https://uplinkmessenger.com/docs/watch-together/) | Play a video for everyone in a call. Circle. | Off |
-| [Soundboard](https://uplinkmessenger.com/docs/soundboard/) | Pads that play a sound for everyone in a call. Circle. | Off |
-| [Notion](https://uplinkmessenger.com/docs/notion/) | Notion pages and boards opened out under a link in a circle's spaces. Circle only. | Off |
-| [Spotify](https://uplinkmessenger.com/docs/spotify/) | A queue of songs for a call, played from one person's Spotify on a Mac or a PC. Circle only. | Off |
-| [Auto leveler](https://uplinkmessenger.com/docs/auto-leveler/) | Everyone in a call at about the same loudness, on your device. Circle. | Off |
-| [Voice changer](https://uplinkmessenger.com/docs/voice-changer/) | Voice messages in another voice, with your own ElevenLabs key. | Off |
-| [Claude](https://uplinkmessenger.com/docs/claude/) | Ask Claude with @Claude in a circle's spaces, with an admin's Anthropic API key. Circle only. | Off |
-| [Wallet](https://uplinkmessenger.com/docs/wallet/) | Send, request and receive coins in a chat with a friend, and your Uplink wallet. | Off |
-| [Game activity](https://uplinkmessenger.com/docs/game-activity/) | The game you're playing, beside your name, from a Mac or a PC. | Off |
-| [Music activity](https://uplinkmessenger.com/docs/music-activity/) | The song you're listening to, beside your name, from a Mac or a PC. | Off |
-| [Performance](https://uplinkmessenger.com/docs/performance/) | What the app is using, in a row at the top. | Off |
-| [Human check](https://uplinkmessenger.com/docs/human-check/) | First messages from strangers on the networks you choose, held until they answer a question. | Off |
-| [Translate](https://uplinkmessenger.com/docs/translate/) | Translate texts on your phone. | Off |
-| [Codes](https://uplinkmessenger.com/docs/codes/) | Sign-in codes in their own tab. | On |
-| [Spam filter](https://uplinkmessenger.com/docs/spam/) | Spam in its own tab. | On |
-| [Kinds of text](https://uplinkmessenger.com/docs/kinds/) | Sorts strangers' texts by kind, with a filter. | On |
-| [Unknown numbers](https://uplinkmessenger.com/docs/unknown-numbers/) | What an unknown number likely is. | On |
-| [Quiet hours](https://uplinkmessenger.com/docs/quiet-hours/) | Strangers silent at night. | On |
-| [Link previews](https://uplinkmessenger.com/docs/link-previews/) | Links as cards. | On |
-| [Quick actions](https://uplinkmessenger.com/docs/quick-actions/) | Buttons for dates, addresses, tracking numbers. | On |
-| [Replies](https://uplinkmessenger.com/docs/replies/) | Suggested replies and reminders. | On |
-| [Cleaner](https://uplinkmessenger.com/docs/cleaner/) | Delete conversations by kind. | On |
+These are the starting choices for a new account. Existing settings stay as you chose them. Availability depends on the device and build. Circle choices are separate from your personal choices.
 
-The networks you link (Telegram, Signal, WhatsApp, Discord, Slack and the rest) are plugins too, added from the same place: [Telegram, Signal and more](https://uplinkmessenger.com/docs/networks/).
+| Feature | Settings page | Starts | Scope |
+| --- | --- | --- | --- |
+| [Codes](https://uplinkmessenger.com/docs/codes/) | Messages | On | device |
+| [Kinds of text](https://uplinkmessenger.com/docs/kinds/) | Messages | On | device |
+| [Spam filter](https://uplinkmessenger.com/docs/spam/) | Privacy & security | On | device |
+| [Link previews](https://uplinkmessenger.com/docs/link-previews/) | Messages | On | device |
+| [Quick actions](https://uplinkmessenger.com/docs/quick-actions/) | Messages | On | device |
+| [Replies](https://uplinkmessenger.com/docs/replies/) | Messages | On | device |
+| [Quiet hours](https://uplinkmessenger.com/docs/quiet-hours/) | Notifications & sounds | On | device |
+| [Unknown numbers](https://uplinkmessenger.com/docs/unknown-numbers/) | Privacy & security | On | device |
+| [Human check](https://uplinkmessenger.com/docs/human-check/) | Plugins | Off | device |
+| [Cleaner](https://uplinkmessenger.com/docs/cleaner/) | Storage | On | device |
+| [Translate](https://uplinkmessenger.com/docs/translate/) | Messages | Off | device |
+| [Record call](https://uplinkmessenger.com/docs/record-call/) | Voice & video | Off | device, circle |
+| [Scribe](https://uplinkmessenger.com/docs/scribe/) | Voice & video | Off | device, circle |
+| [Live captions](https://uplinkmessenger.com/docs/live-captions/) | Plugins | Off | device, circle |
+| [Watch together](https://uplinkmessenger.com/docs/watch-together/) | Plugins | Off | device, circle |
+| [Soundboard](https://uplinkmessenger.com/docs/soundboard/) | Plugins | Off | device, circle |
+| [Auto leveler](https://uplinkmessenger.com/docs/auto-leveler/) | Voice & video | Off | device, circle |
+| [Voice changer](https://uplinkmessenger.com/docs/voice-changer/) | Plugins | Off | device |
+| [Game activity](https://uplinkmessenger.com/docs/game-activity/) | Presence | Off | device |
+| [Music activity](https://uplinkmessenger.com/docs/music-activity/) | Presence | Off | device |
+| [Performance](https://uplinkmessenger.com/docs/performance/) | Developer | Off | device |
+| [Notion](https://uplinkmessenger.com/docs/notion/) | Plugins | Off | circle |
+| [Claude](https://uplinkmessenger.com/docs/claude/) | Plugins | Off | device, circle |
+| Codex | Plugins | Off | device, circle |
+| [Spotify](https://uplinkmessenger.com/docs/spotify/) | Plugins | Off | circle |
+| [Wallet](https://uplinkmessenger.com/docs/wallet/) | Wallet | Off | device |
+| Discord cloner | Plugins | Off | device |
+
+To use a [network](https://uplinkmessenger.com/docs/networks/), open **Settings › Connections** and choose **Connect**. You can also manage it in Plugins. Connecting on another device does not download the adapter here.
 
 ---
 
@@ -1603,7 +1613,7 @@ Source: https://uplinkmessenger.com/docs/record-call/
 
 Record call records a space's call to one video file (MP4): first everyone together, then each voice on a track of its own, named for them. Edit one person's voice without the others, or listen to just one. Everyone in the call is asked first, and only people who say yes are in it.
 
-**Add it:** **Settings › Plugins › Discover › Record call › Add**, or for a whole circle in **Circle settings › Plugins**. Works on Android, Mac, iPhone and Windows.
+Open **Settings › Voice & video › Record call**. This starts off. A circle admin controls this separately in **Circle settings › Plugins**.
 
 ## Record a call
 
@@ -1671,7 +1681,7 @@ Source: https://uplinkmessenger.com/docs/scribe/
 
 Scribe turns a recorded call into words: every line with who said it and when, made on your device. Because [Record call](https://uplinkmessenger.com/docs/record-call/) keeps each voice on its own track, Scribe always knows who's speaking.
 
-**Add it:** **Settings › Plugins › Discover › Scribe › Add**, or for a whole circle. Needs Android 13 or later, or a Mac.
+Open **Settings › Voice & video › Scribe**. This starts off. You need a recording and a supported transcription device. A circle admin controls this separately in **Circle settings › Plugins**.
 
 ## Write out a recording
 
@@ -1971,7 +1981,7 @@ Source: https://uplinkmessenger.com/docs/auto-leveler/
 
 Auto leveler brings everyone in a call to about the same loudness on your device. The friend who always sounds far away comes up, and the one shouting into their microphone comes down, so you stop changing volumes in the middle of a call.
 
-**Add it:** **Settings › Plugins › Discover › Auto leveler › Add**, or turn it on for a whole circle in **Circle settings › Plugins**.
+Open **Settings › Voice & video › Auto leveler**. This starts off. A circle admin controls this separately in **Circle settings › Plugins**.
 
 ## How it works
 
@@ -2044,7 +2054,7 @@ Source: https://uplinkmessenger.com/docs/performance/
 
 Performance shows what Uplink itself is using, in a small row across the top of the window: how much of the processor, how much memory, how many frames it's drawing, and how many spikes there have been. It keeps a log you can copy and send, which is the quickest way to tell us what the app was doing when it felt slow or used up a battery.
 
-**Add it:** **Settings › Plugins › Discover › Performance › Add**. Remove it there when you're done: it's a tool for looking into the app, not something to leave on.
+Open **Settings › General › Developer › Performance**. This starts off. Developer mode must be enabled.
 
 ## The row
 
@@ -2086,7 +2096,7 @@ Source: https://uplinkmessenger.com/docs/translate/
 
 Translate reads texts in other languages for you: the translation is in the bubble, with the words as they were sent in a dimmed card above. It all happens on your phone; nothing is sent to a translation service.
 
-**Add it:** **Settings › Plugins › Discover › Translate › Add**. It starts off because it downloads language models.
+Open **Settings › Messages › Translate**. This starts off. You choose which language models to download.
 
 ## What you see
 
@@ -2109,7 +2119,7 @@ Source: https://uplinkmessenger.com/docs/codes/
 
 Codes moves sign-in codes (the "your code is 482913" texts) out of your conversations into a **Codes** tab of their own, newest first. Tap one to copy it.
 
-On from the start. Remove it from its page in **Settings › Plugins**.
+Open **Settings › Messages › Codes**. This starts on.
 
 ## Copy a code
 
@@ -2135,7 +2145,7 @@ Source: https://uplinkmessenger.com/docs/spam/
 
 The spam filter moves texts that look like spam, from numbers not in your contacts, to a **Spam** tab. Nothing is deleted or blocked: a conversation in Spam opens like any other.
 
-On from the start. Its choices are on its page in **Settings › Plugins**.
+Open **Settings › Privacy & security › Spam filter**. This starts on.
 
 ## Spam, and not spam
 
@@ -2161,7 +2171,7 @@ Source: https://uplinkmessenger.com/docs/kinds/
 
 Kinds of text sorts texts from numbers not in your contacts by what they're about: deliveries and tracking, food delivery, appointments, payment reminders, notifications and receipts, sales and solicitors, political texts, debt collectors and likely scams. A filter beside the tabs shows or hides each kind in Messages.
 
-On from the start. Its choices are on its page in **Settings › Plugins**.
+Open **Settings › Messages › Kinds of text**. This starts on.
 
 ## The filter
 
@@ -2188,7 +2198,7 @@ Source: https://uplinkmessenger.com/docs/unknown-numbers/
 
 Unknown numbers puts a line at the top of a conversation with someone not in your contacts, saying what they likely are, with **Save**, **Block** and **Not now**.
 
-On from the start.
+Open **Settings › Privacy & security › Unknown numbers**. This starts on.
 
 It's guessed from the number and the words, on your phone.
 
@@ -2202,7 +2212,7 @@ Source: https://uplinkmessenger.com/docs/quiet-hours/
 
 Quiet hours keeps strangers silent at night, and makes sure spam, political texts, debt collectors and sales never make a sound.
 
-On from the start. Its choices are on its page in **Settings › Plugins**.
+Open **Settings › Notifications & sounds › Quiet hours**. This starts on.
 
 A quiet text is still shown, on its own notification channel; it just doesn't buzz. Decided on your phone as each text arrives.
 
@@ -2216,11 +2226,11 @@ Source: https://uplinkmessenger.com/docs/link-previews/
 
 Link previews shows a link in a message as a card, with its picture, its title and who made it.
 
-On from the start, for every site.
+Open **Settings › Messages › Link previews**. This starts on.
 
 ## Choices
 
-In **Settings › Plugins › Link previews**:
+In **Settings › Messages › Link previews**:
 
 ## How a preview is made, privately
 
@@ -2239,7 +2249,7 @@ Source: https://uplinkmessenger.com/docs/quick-actions/
 
 Quick actions puts a button under a message for things in it: a date, an address, a tracking number or a phone number.
 
-On from the start.
+Open **Settings › Messages › Quick actions**. This starts on.
 
 | Button | For |
 | --- | --- |
@@ -2260,7 +2270,7 @@ Source: https://uplinkmessenger.com/docs/replies/
 
 Replies offers three short replies over the composer when a text waits for an answer, and reminders to follow up.
 
-On from the start.
+Open **Settings › Messages › Replies**. This starts on.
 
 ## Remind me
 
@@ -2278,7 +2288,7 @@ Source: https://uplinkmessenger.com/docs/cleaner/
 
 Cleaner deletes conversations in bulk, by kind: spam, codes, sales, deliveries and the rest.
 
-On from the start.
+Open **Settings › Storage › Cleaner**. This starts on.
 
 1. **Tap the brush**
 
@@ -2335,7 +2345,7 @@ Source: https://uplinkmessenger.com/docs/human-check/
 
 > First messages from strangers held until they answer a question.
 
-Human check keeps strangers' first messages out of your way on the networks you choose. When someone new writes to you there, their chat waits out of Messages, with no notification, while your app asks them one small question. A right answer brings the chat in. Bots and spam don't answer.
+Human check holds eligible first messages from strangers for review. On supported networks it can ask the sender a question. Slack and Discord workspace channels, threads and forums never receive automatic challenges. Discord message requests wait for you to review them locally.
 
 Off until you add it, in **Settings › Plugins › Discover › Human check**. It works on phones and computers alike.
 
@@ -2375,7 +2385,7 @@ Source: https://uplinkmessenger.com/docs/game-activity/
 
 Game activity shows friends, and the people in your spaces, which game you're playing on your computer and for how long: **Playing Hades II · 40 min** beside your name and on your profile card.
 
-Off until you add it, in **Settings › Plugins › Discover › Game activity**. A Mac or a Windows PC looks for a game. A phone can't see what else is running, so it says nothing of its own, but it shows what your friends are playing whether or not you add it.
+Open **Settings › Presence › Game activity**. This starts off. Sharing requires a Mac or Windows PC.
 
 ## How it knows
 
@@ -2398,7 +2408,7 @@ Source: https://uplinkmessenger.com/docs/music-activity/
 
 Music activity shows friends, and the people in your spaces, the song you're listening to on your computer: **Listening to** with the song and its artist on your profile card, and how far in it is, **1:12 ─────── 2:46**, with a bar that moves. Members lists say **Listening to** under your name.
 
-Off until you add it, in **Settings › Plugins › Discover › Music activity**. A phone says nothing of its own, but shows what your friends are listening to whether or not you add it.
+Open **Settings › Presence › Music activity**. This starts off. Sharing requires a Mac or Windows PC.
 
 ## Which players
 
@@ -2419,7 +2429,47 @@ Source: https://uplinkmessenger.com/docs/build-a-plugin/
 
 A plugin of your own sorts texts the way you'd like them sorted: bills in a tab of their own with the amount on the row, a parcel's tracking number a press away, receipts marked read as they come. It's one file you write by hand that says what to look for in a text and what to do with it. You try it on your own device in Developer mode, then send it to the Marketplace, where it's reviewed before anyone else can add it.
 
-## What a plugin can do
+## Workspace forms in development
+
+Use `ghost-plugin/2` for a form that prepares a draft in the open Slack or Discord channel or thread. A form uses only the answers the person enters. Uplink shows the destination and the combined text before insertion. Sending is a separate step. This example is for local development.
+
+```
+{
+  "format": "ghost-plugin/2",
+  "id": "draftdemo",
+  "version": "1.0.0",
+  "name": "Example note",
+  "tagline": "Preview a note in the current composer",
+  "description": "Enter the subject and preview a draft. You choose whether to insert it.",
+  "symbol": "pencil",
+  "hue": "mint",
+  "shelf": "tools",
+  "labels": [
+    "work"
+  ],
+  "permissions": [
+    "write"
+  ],
+  "rules": {
+    "form": {
+      "fields": [
+        {
+          "id": "subject",
+          "label": "Subject",
+          "kind": "text"
+        }
+      ],
+      "template": "Subject {subject}"
+    }
+  }
+}
+```
+
+Try it in **Settings › General › Developer › Plugins in development**. Use the sample preview without signing in. To test in a connected channel, enable the local pack, choose **Forms**, fill in the field and select **Preview draft**. Cancel to leave the original draft alone.
+
+Declare one to eight fields with unique lowercase IDs. The kinds are `text`, `number` and `choice`. A choice needs two to twelve distinct entries in `choices`. Fields are required unless `required` is false. Use each ID once in braces in the template. Only the `write` permission is allowed. Text rules, saved settings and link actions cannot be mixed with a form.
+
+## What a text plugin can do
 
 - **Tag texts by their words**: "your bill is ready", "amount due $45.20", a tracking number. A tag can keep what it found, like the amount.
 - **Give texts a tab of their own** beside Messages and Codes, or a **kind** in the list's filter that people show or hide.
@@ -2436,7 +2486,7 @@ A plugin of your own sorts texts the way you'd like them sorted: bills in a tab 
 - It can't change the words of a message, or who a conversation is from: a row always keeps the conversation's own name.
 - It's for you alone, on one device. Plugins from other developers can't be turned on for a whole circle yet.
 
-## One file: ghost-plugin/1
+## Text rules with ghost-plugin/1
 
 A plugin is one file, `<id>.uplinkplugin`, of JSON in the **ghost-plugin/1** format: its name and description, its icon, what it may do, its settings, and its rules. It finds words in a text with [phrases](https://uplinkmessenger.com/docs/plugin-phrases/) like `amount due {amount}`, never with code or regular expressions, so no plugin can hang the app, and one that's slow is paused. Every field is on [The plugin file](https://uplinkmessenger.com/docs/plugin-format/).
 
@@ -2496,7 +2546,7 @@ Two complete plugins to start from, each one file:
 | [Bills](https://uplinkmessenger.com/docs/examples/bills.uplinkplugin) | An amount found in a text and shown large on its row, a tab and a kind, a setting of the person's own words, and marking receipts read behind a switch. |
 | [Parcels](https://uplinkmessenger.com/docs/examples/parcels.uplinkplugin) | Words between words, tracking codes, a choice setting, a reply to send, a link, moving a conversation back to Messages, and silencing behind a switch. |
 
-They're on this site at `https://satellite.im/docs/examples/bills.uplinkplugin` and `https://satellite.im/docs/examples/parcels.uplinkplugin`, which Developer mode can load as they are, and in the app's repository in [examples/plugins on GitHub](https://github.com/InfamousVague/ghost-messaging/tree/main/examples/plugins), with a note on each. Their ids, `bills` and `parcels`, can't be submitted: give yours an id of its own.
+They're on this site at `https://uplinkmessenger.com/docs/examples/bills.uplinkplugin` and `https://uplinkmessenger.com/docs/examples/parcels.uplinkplugin`, which Developer mode can load as they are, and in the [plugin examples on GitHub](https://github.com/UplinkMessenger/uplink-plugins/tree/main/examples), with a note on each. Their ids, `bills` and `parcels`, can't be submitted: give yours an id of its own.
 
 ---
 
@@ -2522,7 +2572,7 @@ From nothing to a plugin of your own in a few minutes: load the example Bills pl
 In **Settings › Developer › Plugins in development**, tap **Load a plugin from a link** and give it this address:
 
 ```
-https://satellite.im/docs/examples/bills.uplinkplugin
+https://uplinkmessenger.com/docs/examples/bills.uplinkplugin
 ```
 
 That works on every platform. Or copy the file's words from anywhere (it's plain text) and tap **Paste a plugin**.
@@ -4013,17 +4063,19 @@ Source: https://uplinkmessenger.com/docs/networks/
 
 Link your other chat accounts and their conversations show in Messages beside your texts: read, reply, react, all in one place. Each has its page in **Settings › Connections**. Your messages go between your device and that network directly, never through Uplink's server.
 
-## Every network is a plugin
+## Connect a network
 
-Telegram, Signal, WhatsApp, Matrix, Messenger, Instagram, Discord, X and Slack are all **plugins**. They're off until you switch them on, and while off they don't run or show any chats. Open one under **Settings › Connections** and turn on **Use *network***, then sign in. Turn it off and it's signed out and left alone. Telegram and Signal came switched on before 0.13.62; if you were signed in to one, it stayed on when you updated.
+Choose a service under **Settings › Connections** or in Plugins. Press **Connect**, then sign in. Both pages control the same connection. **Disconnect** signs you out and stops the adapter.
 
 None of them is an official Uplink connection: each signs in the way that network's own website or app does. Some don't allow other apps at all, and those show a warning you agree to first.
 
-On a computer, the part that connects a network is downloaded the first time you switch it on, so it shows **Downloading…** for a moment before you can sign in. Uplink checks it's the right file each time it starts. On Android it's all in the app already.
+On a computer, Uplink downloads the selected adapter and checks it before use. If it fails, try the download again. On supported Android builds, choose **Install**, finish installing the matching adapter in Android, then return and choose **Check installation**. Android manages the separate package. You can uninstall it from system settings.
 
 Your texts, with Google Messages and its RCS chats, are separate: see [Texts and conversations](https://uplinkmessenger.com/docs/texts/).
 
 ## Which networks work where
+
+Teams and Google Chat require a build with their respective sign-in configuration and an available adapter. A service marked unavailable cannot be connected on that device.
 
 | Network | Android | Mac (Apple silicon) | Windows, Linux |
 | --- | --- | --- | --- |
@@ -4036,7 +4088,7 @@ A Mac with an Intel processor has none of these yet. Neither does Uplink in a br
 
 1. **Your phone number**
 
-   Open **Settings › Connections › Telegram**, turn on **Use Telegram** and tap **Sign in**. Then type the number of your Telegram account, with its country code.
+   Open **Settings › Connections › Telegram**, turn on **Connect Telegram** and tap **Sign in**. Then type the number of your Telegram account, with its country code.
 2. **The code**
 
    Telegram sends a code to your Telegram app (or texts it). Type it in.
@@ -4050,7 +4102,7 @@ On a Mac linked to your Android phone, where Uplink is signed in to Telegram, **
 
 1. **Link Signal**
 
-   Open **Settings › Connections › Signal**, turn on **Use Signal** and tap **Sign in**. A QR code shows.
+   Open **Settings › Connections › Signal**, turn on **Connect Signal** and tap **Sign in**. A QR code shows.
 2. **Scan it with Signal**
 
    On the phone where Signal is set up: Signal's **Settings › Linked devices › Link new device**, then scan the code. Uplink becomes one of your linked devices, like Signal's desktop app.
@@ -4065,14 +4117,14 @@ Messages from before you linked don't come over; everything from then on does.
 
 1. **Read the warning**
 
-   Open **Settings › Connections › WhatsApp**, turn on **Use WhatsApp** and tap **Sign in**. It shows the warning; tap **I understand, link WhatsApp** to go on.
+   Open **Settings › Connections › WhatsApp**, turn on **Connect WhatsApp** and tap **Sign in**. It shows the warning; tap **I understand, link WhatsApp** to go on.
 2. **Scan or type the code**
 
    Scan the QR code with WhatsApp's **Linked devices › Link a device**, or tap **Link with phone number instead** and type the 8-letter code into WhatsApp. Your recent chats come over.
 
 ## Matrix
 
-Any Matrix server works. Open **Settings › Connections › Matrix**, turn on **Use Matrix** and tap **Sign in**. Type your server or whole user id (like `@you:matrix.org`; empty means matrix.org), and sign in in the browser. Servers that still take a password have **Or with a password**. To read older encrypted messages, use **Unlock older messages** with your recovery key.
+Any Matrix server works. Open **Settings › Connections › Matrix**, turn on **Connect Matrix** and tap **Sign in**. Type your server or whole user id (like `@you:matrix.org`; empty means matrix.org), and sign in in the browser. Servers that still take a password have **Or with a password**. To read older encrypted messages, use **Unlock older messages** with your recovery key.
 
 ## Messenger, Instagram, Discord, X and Slack
 
@@ -4509,13 +4561,13 @@ Source: https://uplinkmessenger.com/docs/wallet/
 
 > Send and request coins in a chat, the Uplink wallet built from your account, and moving Stardust to it and back.
 
-The **Wallet** plugin lets you send MON and USDC on Monad to a friend from your chat with them, ask them for some, and share your address. It works with two kinds of wallet: the **Uplink wallet**, made from your account with nothing to install, and a wallet app you already have, connected over WalletConnect. Either way, nothing moves until you approve it.
+**Wallet** lets you send MON and USDC on Monad to a friend from your chat with them, ask them for some, and share your address. It works with two kinds of wallet: the **Uplink wallet**, made from your account with nothing to install, and a wallet app you already have, connected over WalletConnect. Either way, nothing moves until you approve it.
 
 > **Coins sent can't be taken back.** A transfer is final once it's sent. Uplink can't undo one, and neither can your friend's app. Check who and how much on the approval before you press it.
 
-## Add it
+## Turn on Wallet in chats
 
-The Wallet is off until you add it: **Settings › Plugins**, find **Wallet** in Discover, and press **Add**. It is Uplink's own plugin. It reaches two outside services once used: Monad's public servers to read balances and transfers (through your relay, so they see the relay's address and not yours), and WalletConnect when you connect a wallet app.
+Open **Settings › Profile & account › Wallet** and turn on **Wallet in chats**. It reaches two outside services once used: Monad's public servers to read balances and transfers (through your relay, so they see the relay's address and not yours), and WalletConnect when you connect a wallet app.
 
 ## In a chat with a friend
 
@@ -5485,11 +5537,13 @@ bin/uplink_relay pair       # prints a pairing code and its QR code locally
 
 ---
 
-# Run your own relay
+# Run your own Uplink chat relay
 
 Source: https://uplinkmessenger.com/docs/self-hosting/
 
-> Run the relay on a server of your own: what you give up, Docker or a single program, TLS, TURN for calls, and its settings.
+> Run a relay on your own server, set up TLS and check the connection. Learn how switching relays changes who you can reach.
+
+For a website, start with the [live chat widget](https://uplinkmessenger.com/docs/sdk/web/) and choose your relay when you [create the room](https://uplinkmessenger.com/docs/sdk/dashboard/#make). To test locally, use the [SDK relay setup](https://uplinkmessenger.com/docs/sdk/install/#relay). To contribute storage and bandwidth to an existing circle, see [Host a relay for your circles](https://uplinkmessenger.com/docs/host-relay/).
 
 Uplink's relay is one small program. Anyone can run it on a server of their own and point their app at it under **Settings › Routes › Relay server**. This page is for whoever runs that server: what you get and what you give up, how to run it with Docker or as a single program, calls through your own TURN server, a link helper, and how to check it and keep it updated.
 
@@ -5517,7 +5571,7 @@ Relays can pass sealed packets to each other, so friends can be on different rel
 | Share feedback | Goes to your relay where you set up a board for it; where you didn't, the app sends it to satellite.im instead, since it is about the app. |
 | A computer paired to the phone | Messages go through the phone, so through your relay, and the computer's own connection for spaces goes to the relay the phone uses. |
 | Stardust | Counted by each relay apart. The Stardust sheet says whose count it shows; bug bounties and gifts are given on Uplink's relays. A relay of yours linked with Uplink's can be [paid in Stardust](https://uplinkmessenger.com/docs/stardust/#relays) for being up. |
-| App updates, these docs, the website | From satellite.im, as before. |
+| App updates, these docs, the website | Use uplinkmessenger.com for the website and docs. App updates use Uplink’s download service. |
 
 **Not done yet:** circles, spaces and calls across relays (the app uses one relay at a time, and an invite to a circle elsewhere says which relay to use first); who is online across relays; and signing in by username on another relay than the account's own, until a device that holds the account lists itself there.
 
@@ -5543,7 +5597,7 @@ It writes only under its data folder (`--data`): pairings, usernames, sealed acc
 - A server with a domain name pointed at it.
 - Ports 80 and 443 open.
 - A few hundred MB of memory.
-- The source: [github.com/InfamousVague/ghost-messaging](https://github.com/InfamousVague/ghost-messaging). Every sample file named on this page is in `relay/deploy/`, and the image is built from `relay/Dockerfile`.
+- The source: [github.com/UplinkMessenger/Uplink](https://github.com/UplinkMessenger/Uplink). Every sample file named on this page is in `relay/deploy/`, and the image is built from `relay/Dockerfile`.
 
 The examples use `relay.example.com`. Put your own domain in its place.
 
@@ -5767,7 +5821,7 @@ Everyone you want in a circle, a space or a call with has to set the same addres
 
 A restart drops whoever is connected, and the apps reconnect by themselves. It also loses held packets and presence, which are only in memory unless you set `GHOST_HUB_KEEP_HELD=1`.
 
-The same guide, with more about how relays talk to each other, is in the repository: [docs/SELF_HOSTING.md](https://github.com/InfamousVague/ghost-messaging/blob/main/docs/SELF_HOSTING.md).
+The same guide, with more about how relays talk to each other, is in the repository: [docs/SELF_HOSTING.md](https://github.com/UplinkMessenger/Uplink/blob/main/docs/SELF_HOSTING.md).
 
 ---
 
@@ -5847,7 +5901,9 @@ Source: https://uplinkmessenger.com/docs/developer/
 
 > For people reading, building or scripting Uplink: how it is built, and both of its APIs.
 
-These pages are for people reading or changing Uplink's source, running their own relay, or driving the app from a script. Everything here is open source under the MIT License (the helpers that reach other chat networks, in uplink-bridges, are under the AGPL-3.0, as the mautrix libraries they are built on): [github.com/InfamousVague/ghost-messaging](https://github.com/InfamousVague/ghost-messaging). For how to use the app, see [the docs](https://uplinkmessenger.com/docs/).
+These pages are for people reading or changing Uplink's source, running their own relay, or driving the app from a script. Everything here is open source under the MIT License (the helpers that reach other chat networks, in uplink-bridges, are under the AGPL-3.0, as the mautrix libraries they are built on): [github.com/UplinkMessenger/Uplink](https://github.com/UplinkMessenger/Uplink). For how to use the app, see [the docs](https://uplinkmessenger.com/docs/).
+
+Adding chat to a website? [Try the live chat widget](https://uplinkmessenger.com/docs/sdk/web/) for HTML, React or Next.js. To build your own UI, see [SDK installation and supported versions](https://uplinkmessenger.com/docs/sdk/install/).
 
 ## The source
 
@@ -5875,7 +5931,7 @@ Source: https://uplinkmessenger.com/docs/developer/architecture/
 
 > The major parts of Uplink, where each lives in the source, and what it talks to.
 
-Uplink is one Flutter app for Android, iPhone, Mac, Windows, Linux and the browser, a small relay server, and a few helper programs. This page is a map of the source for someone about to read or change it: what each part is for, where it lives, and what it talks to. Paths are from the repository's root ([github.com/InfamousVague/ghost-messaging](https://github.com/InfamousVague/ghost-messaging)).
+Uplink is one Flutter app for Android, iPhone, Mac, Windows, Linux and the browser, a small relay server, and a few helper programs. This page is a map of the source for someone about to read or change it: what each part is for, where it lives, and what it talks to. Paths are from the repository's root ([github.com/UplinkMessenger/Uplink](https://github.com/UplinkMessenger/Uplink)).
 
 **Screens**lib/ui, lib/kit, packages/glacier; lib/web starts them in a browser
 
@@ -6390,7 +6446,7 @@ Source: https://uplinkmessenger.com/docs/developer/build/
 
 > Running the app and the relay from source, the tests, the scripts, and how the code is commented.
 
-Everything is in one repository, [github.com/InfamousVague/ghost-messaging](https://github.com/InfamousVague/ghost-messaging), under the MIT License. A build from source isn't signed as the releases are, so it installs as a separate app beside the real one.
+Clone the app with its submodules from [github.com/UplinkMessenger/Uplink](https://github.com/UplinkMessenger/Uplink), under the MIT License. A build from source isn't signed as the releases are, so it installs as a separate app beside the real one.
 
 ## What you need
 
@@ -6535,7 +6591,7 @@ Uplink has two APIs. **The app's API** controls one running app: its conversatio
 
 ## The Postman collection
 
-[**ghost-messaging.postman_collection.json**](https://uplinkmessenger.com/docs/api/ghost-messaging.postman_collection.json) (Postman's v2.1 format; Insomnia, Bruno and others read it too). In Postman: **Import**, then choose the file or paste its address, `https://satellite.im/docs/api/ghost-messaging.postman_collection.json`.
+[**ghost-messaging.postman_collection.json**](https://uplinkmessenger.com/docs/api/ghost-messaging.postman_collection.json) (Postman's v2.1 format; Insomnia, Bruno and others read it too). In Postman: **Import**, then choose the file or paste its address, `https://uplinkmessenger.com/docs/api/ghost-messaging.postman_collection.json`.
 
 It holds every method of the app's API and every HTTP route of the relay, each with its parameters described and an example body. It is made from the same lists these pages are drawn from, so it matches them. Set its variables before the first call:
 
@@ -7313,7 +7369,7 @@ curl -s http://localhost:8765/api/ui.toast -H 'Authorization: Bearer <token>'
 
 ## The source
 
-Uplink is open source (MIT License): [github.com/InfamousVague/ghost-messaging](https://github.com/InfamousVague/ghost-messaging).
+Uplink is open source (MIT License): [github.com/UplinkMessenger/Uplink](https://github.com/UplinkMessenger/Uplink).
 
 ---
 
@@ -9029,15 +9085,17 @@ A text frame and a binary frame are held to the same length: the guard in front 
 
 ---
 
-# Uplink SDK
+# Build chat into your website or app
 
 Source: https://uplinkmessenger.com/docs/sdk/
 
-> Put Uplink's sealed chat in your own platform: a global chat, a bot, a moderation tool, from TypeScript, Rust, Go or Dart.
+> Embed a chat widget in HTML or build a custom interface with TypeScript, Rust, Go or Dart. Compare setup, supported features and releases.
 
-The Uplink SDK lets your own platform, site, game or service take part in Uplink from code: make a space, read what is said in it, write, and moderate it. What is said is sealed end to end exactly as in the app. The relay carries bytes it can't read, and the people in a space can be in the Uplink app, in a browser at its link, or in your program.
+[**Embed live chat with HTML** Try a chat room, livestream or feed and copy the widget code. No build step.](https://uplinkmessenger.com/docs/sdk/web/) [**Build your own interface** Choose TypeScript, Rust, Go or Dart for custom chat, bots and moderation.](https://uplinkmessenger.com/docs/sdk/install/)
 
-> **Early days.** The SDK is new and is built in the open at [github.com/UplinkMessenger/uplink-sdk](https://github.com/UplinkMessenger/uplink-sdk). The Rust, Go and Dart libraries are on crates.io, pkg.go.dev and pub.dev; the TypeScript ones aren't on npm yet, and are built from the repository ([Install](https://uplinkmessenger.com/docs/sdk/install/)). Names may still change before 1.0.
+Use [Uplink Admin](https://uplinkmessenger.com/docs/sdk/dashboard/) to create a space and set posting permissions. Anyone with the space link can read a shared room. Keep the owner key private.
+
+> **Choose your version.** For the first TypeScript program, run `npm install @uplinkmessenger/uplink-sdk@0.1.0`. Newer features including reactions, pins, members-only spaces and push registration require a [source build](https://uplinkmessenger.com/docs/sdk/install/#source). The [SDK](https://github.com/UplinkMessenger/uplink-sdk) is under active development.
 
 ## A first program
 
@@ -9139,7 +9197,7 @@ Future<void> main() async {
 
 Run it and open the link it prints, in Uplink or in a browser. You are in the space with your program: what you write there, it prints.
 
-## What it does today
+## Features in the SDK source
 
 - **Spaces:** make a space your key owns, or open one from its link. Text, voice, files and open spaces all have a chat.
 - **Chat:** what the relay kept, new messages as they come, sending, replies, threads three levels deep, reactions, up to 20 pinned messages in order, comments turned off on a post, editing, deleting, typing, and who is there.
@@ -9147,9 +9205,9 @@ Run it and open the link it prints, in Uplink or in a browser. You are in the sp
 - **Members-only spaces:** paid spaces with no link, read only by those on a signed member list, run from your own server ([Members-only spaces](https://uplinkmessenger.com/docs/sdk/members-only/)).
 - **Push notifications:** a phone woken when a leader posts or someone answers it, with no words in the push ([Push notifications](https://uplinkmessenger.com/docs/sdk/push/)). The relay's side is still to come.
 - **Connecting:** to Uplink's relays or one of your own, signed in with your key.
-- **On a web page:** a space's chat in one tag, and a dashboard where its owner and admins run it ([Chat on a web page](https://uplinkmessenger.com/docs/sdk/web/), [The dashboard](https://uplinkmessenger.com/docs/sdk/dashboard/)).
+- **On a web page:** a space's chat in one tag, and a dashboard where its owner and admins run it ([Website chat widget](https://uplinkmessenger.com/docs/sdk/web/), [Uplink Admin](https://uplinkmessenger.com/docs/sdk/dashboard/)).
 
-Not yet: groups of spaces with channels, media and link previews, mentions, reports, search and follows; calls themselves, files, direct messages, and a circle's spaces as one. [What comes next](https://uplinkmessenger.com/docs/sdk/roadmap/) lists them.
+See the [SDK source guide](https://github.com/UplinkMessenger/uplink-sdk#readme) for groups and channels. Check release support before using these features. [What comes next](https://uplinkmessenger.com/docs/sdk/roadmap/) lists them.
 
 ## Four libraries, a command line and a tag
 
@@ -9160,7 +9218,7 @@ Not yet: groups of spaces with channels, media and link previews, mentions, repo
 | Go | `github.com/UplinkMessenger/uplink-sdk/go` | Go 1.26 and later. |
 | Dart | `uplink_sdk` | Dart 3.5 and later, and Flutter on every platform, the web too. |
 | A shell | `uplink` | A command line on the Rust library: [The command line](https://uplinkmessenger.com/docs/sdk/cli/). |
-| A web page | `<uplink-chat>` | Any page, from one script tag, on the TypeScript library: [Chat on a web page](https://uplinkmessenger.com/docs/sdk/web/). |
+| A web page | `<uplink-chat>` | Any page, from one script tag, on the TypeScript library: [Website chat widget](https://uplinkmessenger.com/docs/sdk/web/). |
 
 Each library is written for its own language rather than wrapped around another, and all of them are tested against the same vectors and against the Rust library on a live relay, so a message written by one reads the same in the others and in the app.
 
@@ -9171,7 +9229,7 @@ Each library is written for its own language rather than wrapped around another,
 3. **The hub:** one connection to a relay, signed in with your key.
 4. **The chat:** a space's chat, opened over that connection.
 
-[**Install**Add the library for your language, or the command line.](https://uplinkmessenger.com/docs/sdk/install/) [**A global chat for your platform**One space for everyone, with a bot and moderators.](https://uplinkmessenger.com/docs/sdk/global-chat/) [**Chat on a web page**One tag puts the chat on a page.](https://uplinkmessenger.com/docs/sdk/web/) [**The dashboard**Make a space and run it from a browser.](https://uplinkmessenger.com/docs/sdk/dashboard/) [**The command line**A space and its chat from a shell.](https://uplinkmessenger.com/docs/sdk/cli/) [**Keys**Make one, keep it, load it.](https://uplinkmessenger.com/docs/sdk/keys/) [**Spaces and links**Make a space and share its link.](https://uplinkmessenger.com/docs/sdk/spaces/) [**Chat**History, events, sending and replies.](https://uplinkmessenger.com/docs/sdk/chat/) [**Roles and moderation**The signed roster, bans and moderators.](https://uplinkmessenger.com/docs/sdk/moderation/) [**Members-only spaces**A paid space, its member list and its keys.](https://uplinkmessenger.com/docs/sdk/members-only/) [**Push notifications**Wake a phone with no words in the push.](https://uplinkmessenger.com/docs/sdk/push/)
+[**Install** Add the library for your language, or the command line.](https://uplinkmessenger.com/docs/sdk/install/) [**A global chat for your platform** One space for everyone, with a bot and moderators.](https://uplinkmessenger.com/docs/sdk/global-chat/) [**Website chat widget** One tag puts the chat on a page.](https://uplinkmessenger.com/docs/sdk/web/) [**Uplink Admin** Make a space and run it from a browser.](https://uplinkmessenger.com/docs/sdk/dashboard/) [**The command line** A space and its chat from a shell.](https://uplinkmessenger.com/docs/sdk/cli/) [**Keys** Make one, keep it, load it.](https://uplinkmessenger.com/docs/sdk/keys/) [**Spaces and links** Make a space and share its link.](https://uplinkmessenger.com/docs/sdk/spaces/) [**Chat** History, events, sending and replies.](https://uplinkmessenger.com/docs/sdk/chat/) [**Roles and moderation** The signed roster, bans and moderators.](https://uplinkmessenger.com/docs/sdk/moderation/) [**Members-only spaces** A paid space, its member list and its keys.](https://uplinkmessenger.com/docs/sdk/members-only/) [**Push notifications** Wake a phone with no words in the push.](https://uplinkmessenger.com/docs/sdk/push/)
 
 ## What stays private
 
@@ -9183,21 +9241,278 @@ The SDK is open source under the MIT License, as the rest of Uplink is: use it i
 
 ---
 
-# Install
+# Add live chat to your website
+
+Source: https://uplinkmessenger.com/docs/sdk/web/
+
+> Add a chat room, livestream chat or a feed with comments using two lines of HTML. Visitors choose a name. Anyone with the link can read the room.
+
+Uplink’s open-source chat widget works on a static HTML page, in [React](https://uplinkmessenger.com/docs/sdk/web/#react) or in [Next.js](https://uplinkmessenger.com/docs/sdk/web/#next). Use Uplink’s relays or [run your own](https://uplinkmessenger.com/docs/self-hosting/). No npm package or backend is required for the HTML embed.
+
+## Embed a live chat room
+
+[Create a room in Uplink Admin](https://satellite.im/app/admin/), called a **space** in Uplink. Save the owner key privately. Copy only the space link and replace `YOUR_SPACE_LINK` below. [Room setup and permissions](https://uplinkmessenger.com/docs/sdk/dashboard/)
+
+**Anyone with the link can read the room.** Messages are encrypted between participants, including people who open the page. Keep billing questions and private support conversations out of public rooms.
+
+```html
+<script src="https://satellite.im/sdk/uplink-chat-0.1.0-6ea9920f0f6c.js" integrity="sha384-Lv5C9dlB/m/qzWzAL5mV7DNvC/l9AbtV5fP68h1nVUih5QyTKKk7VKEUGgiD8aCz" crossorigin="anonymous" defer></script>
+<uplink-chat space="YOUR_SPACE_LINK" mode="chat" theme="auto"></uplink-chat>
+```
+
+Paste both lines inside the page body. The script loads a fixed version of the widget. To update it, replace the script URL and its integrity hash together. The widget fills the available width and defaults to 480 pixels tall.
+
+In the [interactive example](https://uplinkmessenger.com/docs/sdk/web/#widget-builder) with JavaScript enabled, leave the link blank and choose **Try a demo room**. This creates a separate test room on Uplink’s network for this page visit. Use sample messages only. For your own room, paste its public link and choose **Preview room**.
+
+## Test the connection
+
+Serve your page over HTTPS or localhost. Open it in two browser profiles, choose different display names and send a message from each. Both visitors should see both messages. People with the same link can join from Uplink too.
+
+- **No widget?** Check the browser console for a blocked script or a mismatched integrity hash. Copy the whole script tag again.
+- **Can’t connect?** Check that the link includes everything after `#`. Your page must allow the HTTPS script and a WebSocket to the chosen relay. The default hub is `wss://satellite.im/hub`. For a [local relay](https://uplinkmessenger.com/docs/sdk/install/#relay), match its configured host and port.
+- **Can read but can’t write?** Check [who can write](https://uplinkmessenger.com/docs/sdk/dashboard/#write) in Admin. A layout change alone does not change permissions.
+
+The widget uses custom elements, WebSockets and browser storage. The [example tests](https://github.com/UplinkMessenger/uplink-sdk/tree/main/examples/website-chat) run in Chrome. Check the browsers you support before launch. The SDK is under active development.
+
+For a busy room, plan for [history and moderator roles](https://uplinkmessenger.com/docs/sdk/global-chat/). The [chat library](https://uplinkmessenger.com/docs/sdk/chat/) receives up to 300 recent packets from the relay, up to a month old. Check hosting terms and capacity with the relay operator before a large event.
+
+## Add chat beside a livestream
+
+Assign a [moderator](https://uplinkmessenger.com/docs/sdk/moderation/) in Admin before the event. Check that viewers can post and that the moderator can remove a test message.
+
+Put the script tag from the embed above on your page once. The following layout places a room beside your video and stacks the two on narrow screens. Replace the video URL and space link. Live mode shows one compact line per message.
+
+```html
+<style>
+  .event { display: grid; gap: 1rem; grid-template-columns: 2fr 1fr; }
+  .event video, .event uplink-chat { width: 100%; min-width: 0; }
+  @media (max-width: 760px) { .event { grid-template-columns: 1fr; } }
+</style>
+<div class="event">
+  <video controls playsinline src="YOUR_VIDEO_URL"></video>
+  <uplink-chat space="YOUR_SPACE_LINK" mode="live"></uplink-chat>
+</div>
+```
+
+## React 19
+
+In a client-rendered React app, place the script tag from the HTML embed once in `index.html`. Render the custom element from a JSX component and pass the space link as a string.
+
+```jsx
+export default function CommunityChat({ space }) {
+  return <uplink-chat space={space} mode="chat" theme="auto" />;
+}
+```
+
+## Next.js App Router
+
+Use this client component in a page. Next.js loads the script after hydration. Pass the same public link as the `space` prop.
+
+```jsx
+'use client';
+import Script from 'next/script';
+
+export default function StreamChat({ space }) {
+  return (
+    <>
+      <Script src="https://satellite.im/sdk/uplink-chat-0.1.0-6ea9920f0f6c.js" integrity="sha384-Lv5C9dlB/m/qzWzAL5mV7DNvC/l9AbtV5fP68h1nVUih5QyTKKk7VKEUGgiD8aCz" crossOrigin="anonymous"></Script>
+      <uplink-chat space={space} mode="live" theme="auto" />
+    </>
+  );
+}
+```
+
+For complete projects, see the [HTML, React and Next.js examples](https://github.com/UplinkMessenger/uplink-sdk/tree/main/examples/website-chat). To build your own interface or run a bot, [install the TypeScript SDK](https://uplinkmessenger.com/docs/sdk/install/) instead.
+
+## Visitors
+
+The first time someone opens the page, their browser makes them a key and keeps it in your site's storage, so they come back as the same person. They pick a name before they first write, and can change it from the chat. Each site's visitors have their own key: the same person on two sites is two people.
+
+The browser also keeps who runs the chat, as the owner or an admin last signed it, so somebody since removed can't pass themselves off as an admin to a visitor who comes back. A first visit, or one after the site's storage was cleared, has nothing to hold it against: until the visitor hears the owner's latest word, somebody who was an admin once can look like one still and, in that visitor's browser, hide messages or shut them out. They can't write as the owner.
+
+The owner and the moderators can take a visitor's message away from the Uplink app or Uplink Admin too. Those don't sign a deletion yet, so the chat takes the relay's word for who sent it: a dishonest relay could use that to hide visitors' messages from the people reading through it, also ones already on the screen. It can't change what anyone wrote, write in their name, or hide what the owner, the admins and the moderators signed. In a feed, a leader's signed posts are out of its reach too where their role may manage messages or is of rank 20 or more.
+
+The link is in the page, so anyone who can read the page can read the chat. That is what a site's chat is for. For anything private, use a space whose link you don't publish.
+
+A space where [only people given a role may write](https://uplinkmessenger.com/docs/sdk/moderation/#newcomers) shows newcomers the chat and tells them they can read along. One where [newcomers may only comment](https://uplinkmessenger.com/docs/sdk/moderation/#feed) tells them to open a post's comments to join in.
+
+## Attributes
+
+| Attribute | What |
+| --- | --- |
+| `space` | The space's link. Required. |
+| `name` | A name to write under, for a page that knows who its visitor is. Leaves out the step where they pick one. |
+| `hub` | A relay's hub, `wss://…/hub`, where it isn't the one the link names or Uplink's own. |
+| `mode` | `chat`, the default; `feed`: each message a post, with its comments a click away ([A feed](https://uplinkmessenger.com/docs/sdk/web/#feed)); or `live`: one line a message, as beside a stream. |
+| `theme` | `auto`, the default, follows the visitor's system; `dark` or `light` keep to one. |
+| `header` | `off` leaves out the bar with the space's name, who is here and Open in Uplink. |
+
+Change `space`, `name`, `hub` or `mode` from script and the chat follows.
+
+## From script
+
+Place this script after the element in the page body, before the deferred widget script runs.
+
+```html
+<script>
+const chat = document.querySelector('uplink-chat');
+chat.addEventListener('uplink-ready', () => console.log('Connected'));
+chat.addEventListener('uplink-message', () => console.log('New message'));
+chat.addEventListener('uplink-error', (e) => console.warn(e.detail.error));
+</script>
+```
+
+After the ready event, use `await chat.send('hello')` in a send button handler and `chat.reconnect()` to retry a connection.
+
+| Event | When, and its detail |
+| --- | --- |
+| `uplink-ready` | The chat is open. `{ id, space }`: the visitor's id and the space's name. |
+| `uplink-message` | A new message from someone else (`send` hands back the visitor's own). `{ message }`, a [Message](https://uplinkmessenger.com/docs/sdk/chat/#message). |
+| `uplink-embed` | A card in a message, or one of its buttons, was clicked. `{ message, embed, index, action, link }`: the message, the card, which of its cards, the button (or `null`) and the link it would open. Cancelable: `preventDefault()` keeps the link shut ([Cards](https://uplinkmessenger.com/docs/sdk/web/#cards)). |
+| `uplink-error` | The chat could not open, or the connection was lost. `{ error }`, words to show or log. |
+
+`chat.chat` is the [SpaceChat](https://uplinkmessenger.com/docs/sdk/chat/) the element opened, once it is open, for a page that wants more than the element shows: the roster, threads, who is typing.
+
+## Add comments to an announcement feed
+
+In Uplink Admin choose **Leaders post, everyone comments**, then give each author the Member role. Test with a new visitor who can comment but cannot start a post. With `mode="feed"` each message is a post, in a card of its own, with its comments counted under it; a click opens them over the list, with a way back. Where the space's newcomers have [`comment`](https://uplinkmessenger.com/docs/sdk/moderation/#feed) and its leaders Member, leaders post and everyone else comments. In `chat` a message's thread opens the same way, from Reply in thread.
+
+```html
+<uplink-chat space="YOUR_SPACE_LINK" mode="feed"></uplink-chat>
+```
+
+Use the same script tag as the chat example. For a separate discussion room beside the feed, add another widget with its own space link.
+
+## Cards
+
+Messages with [cards](https://uplinkmessenger.com/docs/sdk/embeds/) show them under their words: title, facts, buttons and footer, with the card's colour down its edge. A click fires `uplink-embed`; where the page doesn't call `preventDefault()`, the card's or button's link opens in a new tab. An app with the chat inside it takes the click and opens the trade itself:
+
+```
+chat.addEventListener('uplink-embed', (e) => {
+  if (e.detail.embed.kind !== 'trade') return;
+  e.preventDefault();
+  openTrade(e.detail.embed.data.trade, e.detail.action?.id);
+});
+
+// The visitor can send one too:
+await chat.send('New position', { embeds: [{ kind: 'trade', title: 'Long BTC-PERP', data: { trade: 42 } }] });
+
+// Your own drawing: a node in the card's place, or null to leave it to the chat. Clicks in it are yours.
+chat.renderEmbed = (embed, message, index) => (embed.kind === 'trade' ? tradeCard(embed.data) : null);
+```
+
+## Your own accounts
+
+A site with its own sign-in can have each person write as the same key wherever they sign in, rather than one key in each browser. Keep a key for each account on your server, and hand it to the element, before or after `space`:
+
+```
+chat.keys = UplinkChat.Keys.fromHex(keyFromYourServer);  // or the hex as it is
+chat.setAttribute('name', account.displayName);
+```
+
+Whoever has a key writes as it, so send it only to the person it belongs to, over your own signed-in connection.
+
+## Look
+
+It has Uplink's own look, light or dark. Each colour, the corners and the font can be set on the element:
+
+```
+uplink-chat {
+  --uplink-bg: #fff; --uplink-panel: #f5f5f2; --uplink-panel-2: #ecece8;
+  --uplink-mist: rgba(5,5,7,.05);
+  --uplink-ink: #050507; --uplink-ink-2: rgba(5,5,7,.74); --uplink-ink-3: rgba(5,5,7,.52);
+  --uplink-line: rgba(5,5,7,.13); --uplink-line-2: rgba(5,5,7,.24);
+  --uplink-accent: #050507; --uplink-on-accent: #fff; --uplink-danger: #c8372c;
+  --uplink-radius: 10px; --uplink-radius-sm: 6px; --uplink-font: system-ui, sans-serif;
+}
+```
+
+Role colours set in the space show on names, and owners, admins and moderators carry a tag beside theirs. On a message its writer didn't sign, as the Uplink app's aren't yet, the tag reads *Owner · unverified*: who wrote it is then the relay's word.
+
+## With a bundler, or on your own server
+
+The browser widget is distributed as a script. The npm library `@uplinkmessenger/uplink-sdk` provides the underlying API. To serve the widget yourself, build the [web project](https://github.com/UplinkMessenger/uplink-sdk/tree/main/web) in the SDK checkout.
+
+```sh
+cd js && npm ci
+cd ../web && npm ci && npm run build
+```
+
+Serve the pinned file named in `web/dist/integrity.json` with its matching hash, or import `web/dist/uplink-chat.mjs` from your own client bundle.
+
+---
+
+# Create and moderate a website chat room
+
+Source: https://uplinkmessenger.com/docs/sdk/dashboard/
+
+> Create a room, copy its HTML and choose who can post or comment. Save the owner key privately and share only the room link.
+
+[Open Uplink Admin](https://satellite.im/app/admin/) to create a space, the room behind a [website chat widget](https://uplinkmessenger.com/docs/sdk/web/). Make one for your site, get the two lines that put it on a page, and run it with the owner's key or an admin's. You can also [download Admin for Mac, Windows or Linux](https://uplinkmessenger.com/docs/uplink-admin/).
+
+> **Your key stays with you.** There is no server of ours in between. The key you add a space with is kept on that computer, in Uplink Admin's own folder and readable only by you (in a browser, in that browser's storage for the site), and never sent anywhere: it signs in to the relay and signs the roster where it is, as the library does in a program. **Forget on this computer** takes it off.
+
+## Make a space
+
+Give it a name, and a relay of your own if it should live there ([Spaces and links](https://uplinkmessenger.com/docs/sdk/spaces/#relay)). The dashboard makes a new key and a space it owns, and shows both: the link, which goes on your pages, and the owner's key.
+
+> **Keep the owner's key safe.** Copy the key somewhere safe before you leave the page, such as a password manager. Whoever has it owns the space: they decide who may write, moderate and ban. Nobody can get it back for you, Uplink included.
+
+## Open a space
+
+Paste the space's link and a key: the owner's, or that of someone the owner made an admin. Add the name you write under as the team, and a relay's hub where the link names none and it isn't Uplink's own. Another key opens the space too, but can only read and write, and the dashboard says so.
+
+A key is open in one dashboard at a time. Open it in a second tab or on another computer and the first lets go, and says why.
+
+## Put it on your site
+
+The two lines for a page, with the link filled in. Choose the layout, chat, feed (posts, with their comments) or live (one line a message, as beside a stream), and light, dark or as the visitor's system, then copy them into your page. [Website chat widget](https://uplinkmessenger.com/docs/sdk/web/) has the rest.
+
+## Who can write
+
+| Choice | What happens |
+| --- | --- |
+| **Everyone** | Newcomers write as members. For an open chat. |
+| **Leaders post, everyone comments** | Newcomers write under posts, in their comments, and nowhere else. Give your leaders Member and they post. For a feed. |
+| **Only people given a role** | Newcomers read along and are told so. Give someone Member, or a role of the space's own, and they can write. |
+
+Reading is always open to whoever has the link. The second choice gives newcomers a Commenter role with `comment`, as [A feed](https://uplinkmessenger.com/docs/sdk/moderation/#feed) does in code; the third a Viewer role that can't write, as [Roles of your own, and readers](https://uplinkmessenger.com/docs/sdk/moderation/#newcomers) does.
+
+## People
+
+Who is here now, who has a role and who wrote lately, each with their name and id. For each:
+
+- **Role:** moderator, member, one of the space's own, or admin, which only the owner can give. No one can give a role above their own.
+- **Remove:** puts them out now; they may come back.
+- **Ban:** puts them out and keeps them out. The banned have a list of their own, to unban.
+- **Mute:** in a space with calls, mutes their microphone in its calls for everyone.
+
+Someone who isn't there can be given a role or banned by their id.
+
+## Messages
+
+**Write as the team** sends a message under the name you opened with. **Messages** shows the newest as everyone sees them; delete takes one away for everyone.
+
+## On your own server
+
+The dashboard is two static files, `dist/admin/` once `web/` in [the SDK's repository](https://github.com/UplinkMessenger/uplink-sdk) is built. Serve them from anywhere, your own site included, and they work the same.
+
+---
+
+# Install the Uplink chat SDK
 
 Source: https://uplinkmessenger.com/docs/sdk/install/
 
-> Add the library for your language to a project, or install the command line.
+> Choose the right package for your language, check which examples match its version and run a chat against a local relay.
 
-The Rust library is on [crates.io](https://crates.io/crates/uplink-core), the Dart one on [pub.dev](https://pub.dev/packages/uplink_sdk), and the Go module on [pkg.go.dev](https://pkg.go.dev/github.com/UplinkMessenger/uplink-sdk/go). The TypeScript library isn't on npm yet: build it from the repository, [github.com/UplinkMessenger/uplink-sdk](https://github.com/UplinkMessenger/uplink-sdk). The command line is installed with Cargo.
+To add a ready-made chat room to a website, use the [HTML widget](https://uplinkmessenger.com/docs/sdk/web/) with its pinned script. No npm install is needed. The [TypeScript library on npm](https://www.npmjs.com/package/@uplinkmessenger/uplink-sdk) is for a custom UI, bot or service.
+
+Also available on [crates.io](https://crates.io/crates/uplink-core), [pub.dev](https://pub.dev/packages/uplink_sdk) and [pkg.go.dev](https://pkg.go.dev/github.com/UplinkMessenger/uplink-sdk/go).
 
 ## The library
 
-```ts
-# Not on npm yet: build it from the repository, then add it to your project.
-git clone https://github.com/UplinkMessenger/uplink-sdk
-cd uplink-sdk/js && npm install && npm run build && cd -
-npm install ./uplink-sdk/js
+```sh
+npm install @uplinkmessenger/uplink-sdk@0.1.0
 ```
 
 ```rust
@@ -9207,7 +9522,7 @@ uplink-core = "0.1.1"
 tokio = { version = "1", features = ["full"] }
 ```
 
-```go
+```sh
 go get github.com/UplinkMessenger/uplink-sdk/go@latest
 ```
 
@@ -9224,9 +9539,22 @@ dependencies:
 | Go | Go 1.26 | `import uplink "github.com/UplinkMessenger/uplink-sdk/go"` |
 | Dart | Dart 3.5, or Flutter | `import 'package:uplink_sdk/uplink_sdk.dart';` |
 
+## Which TypeScript version do I need?
+
+The [first program](https://uplinkmessenger.com/docs/sdk/#hello) works with npm 0.1.0. That version lacks nested thread trees, comment controls, `chat.react`, `chat.pin`, `Space.createMembersOnly` and `chat.registerPush`. For the newer TypeScript examples, build this [SDK revision](https://github.com/UplinkMessenger/uplink-sdk/commit/27b49e1097b901e09adcc57489e8236d2aa3b76d) from your project directory.
+
+```sh
+git clone https://github.com/UplinkMessenger/uplink-sdk.git
+git -C uplink-sdk checkout 27b49e1097b901e09adcc57489e8236d2aa3b76d
+(cd uplink-sdk/js && npm ci && npm run build)
+npm install ./uplink-sdk/js
+```
+
+Check [push delivery](https://uplinkmessenger.com/docs/sdk/push/) and [members-only access](https://uplinkmessenger.com/docs/sdk/members-only/) against your relay before deployment. The client library alone cannot enable those relay features.
+
 ## The command line
 
-```
+```sh
 cargo install uplink-cli
 ```
 
@@ -9236,30 +9564,46 @@ That puts `uplink` on your path. [The command line](https://uplinkmessenger.com/
 
 Everything works against Uplink's own relays, `wss://satellite.im/hub`, with no account and nothing to sign up for: your key is your account. To test without touching them, run a relay on your own computer from [uplink-relay](https://github.com/UplinkMessenger/uplink-relay):
 
-```
+```sh
 git clone https://github.com/UplinkMessenger/uplink-relay
-cd uplink-relay && dart pub get && dart run bin/relay.dart --port 8787
+cd uplink-relay && dart pub get
+GHOST_HUB_NAMES=127.0.0.1:8787 dart bin/relay.dart --host 127.0.0.1 --port 8787
 ```
 
-and connect to `ws://127.0.0.1:8787/hub` instead. [Run your own relay](https://uplinkmessenger.com/docs/self-hosting/) covers running one for real.
+On macOS or Linux the command above enables host-bound sign-in. Connect to `ws://127.0.0.1:8787/hub` from the SDK or add `hub="ws://127.0.0.1:8787/hub"` to the widget on localhost. Match the exact host and port. For production, use HTTPS and a secure WebSocket. [Run your own relay](https://uplinkmessenger.com/docs/self-hosting/) covers running one for real.
 
 ## The examples on these pages
 
-Every example in these docs is a piece of a file in `sdk/` of [uplink-docs](https://github.com/UplinkMessenger/uplink-docs), and those files are compiled against the libraries before the docs are published:
+The multilingual examples live in [uplink-docs/sdk](https://github.com/UplinkMessenger/uplink-docs/tree/main/sdk). Run this command in the docs checkout to check them against SDK source.
 
-```
+```sh
 node sdk/check.mjs ../uplink-sdk
 ```
 
-So what you copy from here builds. If one doesn't, it is a bug in the docs: tell us.
-
 ---
 
-# A global chat for your platform
+# Add a shared lobby to an app or game
 
 Source: https://uplinkmessenger.com/docs/sdk/global-chat/
 
-> One space everyone on your platform shares: make it once, keep its key, run a bot and a keeper beside it.
+> Set up one chat room for your community, welcome people with a bot and assign moderators. Keep the owner key off the client.
+
+For a browser lobby, [embed the chat widget](https://uplinkmessenger.com/docs/sdk/web/) with the same public space link for every player. Run a welcome bot on your server with a separate key. To try native game integration, see the experimental [Unity](https://github.com/UplinkMessenger/uplink-unity) and [Unreal Engine](https://github.com/UplinkMessenger/uplink-unreal) projects. Their guides mark them untested and voice audio is unfinished.
+
+## Try the TypeScript welcome bot
+
+The [runnable example](https://github.com/UplinkMessenger/uplink-sdk/tree/main/examples/welcome-bot) uses npm 0.1.0 and Node 22.18 or later. Create an open test space in [Uplink Admin](https://uplinkmessenger.com/docs/sdk/dashboard/). Replace the placeholder with the public link, keeping the quotes. The bot generates its own identity each time you start it.
+
+```sh
+git clone https://github.com/UplinkMessenger/uplink-sdk.git
+cd uplink-sdk/examples/welcome-bot
+npm ci
+UPLINK_SPACE='YOUR_SPACE_LINK' npm start
+```
+
+Join the same room in a browser. Look for the greeting, then type `!rules` and check the reply for a clickable [message card](https://uplinkmessenger.com/docs/sdk/embeds/). Never pass an owner key to this example.
+
+## Build your own lobby
 
 A global chat is one Uplink space that everyone on your platform shares: your players, your users, your community. Your platform owns it with a key of its own, so your platform decides who may write, who moderates and who is banned, and nobody else can take it over. People join from your site or app, from Uplink, or from a browser, and what they say is sealed end to end.
 
@@ -9507,212 +9851,21 @@ chat.updateRoster((r) {
 
 ## In your site or app
 
-Put the chat on your pages with two lines ([Chat on a web page](https://uplinkmessenger.com/docs/sdk/web/)), and run it from [the dashboard](https://uplinkmessenger.com/docs/sdk/dashboard/) with the owner's key. Or link people to the space, since its link opens in Uplink or a browser, or draw the chat yourself with the library: [Chat](https://uplinkmessenger.com/docs/sdk/chat/) has all you need.
+Put the chat on your pages with two lines ([Website chat widget](https://uplinkmessenger.com/docs/sdk/web/)), and run it from [the dashboard](https://uplinkmessenger.com/docs/sdk/dashboard/) with the owner's key. Or link people to the space, since its link opens in Uplink or a browser, or draw the chat yourself with the library: [Chat](https://uplinkmessenger.com/docs/sdk/chat/) has all you need.
 
 > **A link is a key.** Everyone who has a space's link holds what it takes to read it, banned or not. A ban takes a person out and keeps their words out: their own app leaves, and everyone else's drops what they write. But they still have the link. To start again without someone reading, make a new space and share its link instead.
 
 ---
 
-# Chat on a web page
-
-Source: https://uplinkmessenger.com/docs/sdk/web/
-
-> One tag puts a space's chat on any page, as a global chat, a leader's feed with comments, or a live chat beside a stream, with no build step.
-
-One tag puts a space's chat on any web page: your site's global chat, a live chat beside a stream or an event, a corner for questions. It is the TypeScript library with a face, so a message is sealed in the browser it is written in and opened in the others; the relay carries it and can't read it. People in the Uplink app who have the link are in the same chat.
-
-## Add it to a page
-
-```
-<script src="https://satellite.im/sdk/uplink-chat-0.1.0-09a5c493923f.js" integrity="sha384-EhJrR/YAAi1Z6/36n27Of7JUon0diLLDw9VdXf6m3OSAV14/eMuzJ6SY9WAHsk/F" crossorigin="anonymous" defer></script>
-<uplink-chat space="https://satellite.im/join/#…"></uplink-chat>
-```
-
-The first line names one version of the script and its hash, so a visitor's browser runs that file or nothing: whoever could change what satellite.im serves could still change nothing on your page. To move to a newer version, take the lines from here again. `https://satellite.im/sdk/uplink-chat.js`, with no hash, is always the newest, and leaves your page trusting whoever can change that file.
-
-That is all: no build step and no server of your own. `space` is a space's link. [The dashboard](https://uplinkmessenger.com/docs/sdk/dashboard/) makes one and gives you these two lines with it filled in; [`uplink new`](https://uplinkmessenger.com/docs/sdk/cli/) or [the library](https://uplinkmessenger.com/docs/sdk/spaces/) make one too.
-
-The chat is 480 pixels tall unless you give it a height, and fills whatever height it is given:
-
-```
-uplink-chat { height: 70vh; }
-```
-
-## Visitors
-
-The first time someone opens the page, their browser makes them a key and keeps it in your site's storage, so they come back as the same person. They pick a name before they first write, and can change it from the chat. Each site's visitors have their own key: the same person on two sites is two people.
-
-The browser also keeps who runs the chat, as the owner or an admin last signed it, so somebody since removed can't pass themselves off as an admin to a visitor who comes back. A first visit, or one after the site's storage was cleared, has nothing to hold it against: until the visitor hears the owner's latest word, somebody who was an admin once can look like one still and, in that visitor's browser, hide messages or shut them out. They can't write as the owner.
-
-The owner and the moderators can take a visitor's message away from the Uplink app or Uplink Admin too. Those don't sign a deletion yet, so the chat takes the relay's word for who sent it: a dishonest relay could use that to hide visitors' messages from the people reading through it, also ones already on the screen. It can't change what anyone wrote, write in their name, or hide what the owner, the admins and the moderators signed. In a feed, a leader's signed posts are out of its reach too where their role may manage messages or is of rank 20 or more.
-
-The link is in the page, so anyone who can read the page can read the chat. That is what a site's chat is for. For anything private, use a space whose link you don't publish.
-
-A space where [only people given a role may write](https://uplinkmessenger.com/docs/sdk/moderation/#newcomers) shows newcomers the chat and tells them they can read along. One where [newcomers may only comment](https://uplinkmessenger.com/docs/sdk/moderation/#feed) tells them to open a post's comments to join in.
-
-## Attributes
-
-| Attribute | What |
-| --- | --- |
-| `space` | The space's link. Required. |
-| `name` | A name to write under, for a page that knows who its visitor is. Leaves out the step where they pick one. |
-| `hub` | A relay's hub, `wss://…/hub`, where it isn't the one the link names or Uplink's own. |
-| `mode` | `chat`, the default; `feed`: each message a post, with its comments a click away ([A feed](https://uplinkmessenger.com/docs/sdk/web/#feed)); or `live`: one line a message, as beside a stream. |
-| `theme` | `auto`, the default, follows the visitor's system; `dark` or `light` keep to one. |
-| `header` | `off` leaves out the bar with the space's name, who is here and Open in Uplink. |
-
-Change `space`, `name`, `hub` or `mode` from script and the chat follows.
-
-## From script
-
-```
-const chat = document.querySelector('uplink-chat');
-chat.addEventListener('uplink-ready', (e) => console.log('in as', e.detail.id));
-chat.addEventListener('uplink-message', (e) => show(e.detail.message));
-chat.addEventListener('uplink-error', (e) => console.warn(e.detail.error));
-
-await chat.send('hello');   // writes as this visitor
-chat.reconnect();
-```
-
-| Event | When, and its detail |
-| --- | --- |
-| `uplink-ready` | The chat is open. `{ id, space }`: the visitor's id and the space's name. |
-| `uplink-message` | A new message from someone else (`send` hands back the visitor's own). `{ message }`, a [Message](https://uplinkmessenger.com/docs/sdk/chat/#message). |
-| `uplink-embed` | A card in a message, or one of its buttons, was clicked. `{ message, embed, index, action, link }`: the message, the card, which of its cards, the button (or `null`) and the link it would open. Cancelable: `preventDefault()` keeps the link shut ([Cards](https://uplinkmessenger.com/docs/sdk/web/#cards)). |
-| `uplink-error` | The chat could not open, or the connection was lost. `{ error }`, words to show or log. |
-
-`chat.chat` is the [SpaceChat](https://uplinkmessenger.com/docs/sdk/chat/) the element opened, once it is open, for a page that wants more than the element shows: the roster, threads, who is typing.
-
-## A feed, and a room beside it
-
-With `mode="feed"` each message is a post, in a card of its own, with its comments counted under it; a click opens them over the list, with a way back. Where the space's newcomers have [`comment`](https://uplinkmessenger.com/docs/sdk/moderation/#feed) and its leaders Member, leaders post and everyone else comments. In `chat` a message's thread opens the same way, from Reply in thread.
-
-```
-<uplink-chat space="https://satellite.im/join/#…" mode="feed"></uplink-chat>   <!-- the leaders' feed -->
-<uplink-chat space="https://satellite.im/join/#…"></uplink-chat>               <!-- another space: the room anyone writes in -->
-
-await chat.send('In with you.', { thread: post.id });   // from script: a comment under a post
-```
-
-## Cards
-
-Messages with [cards](https://uplinkmessenger.com/docs/sdk/embeds/) show them under their words: title, facts, buttons and footer, with the card's colour down its edge. A click fires `uplink-embed`; where the page doesn't call `preventDefault()`, the card's or button's link opens in a new tab. An app with the chat inside it takes the click and opens the trade itself:
-
-```
-chat.addEventListener('uplink-embed', (e) => {
-  if (e.detail.embed.kind !== 'trade') return;
-  e.preventDefault();
-  openTrade(e.detail.embed.data.trade, e.detail.action?.id);
-});
-
-// The visitor can send one too:
-await chat.send('New position', { embeds: [{ kind: 'trade', title: 'Long BTC-PERP', data: { trade: 42 } }] });
-
-// Your own drawing: a node in the card's place, or null to leave it to the chat. Clicks in it are yours.
-chat.renderEmbed = (embed, message, index) => (embed.kind === 'trade' ? tradeCard(embed.data) : null);
-```
-
-## Your own accounts
-
-A site with its own sign-in can have each person write as the same key wherever they sign in, rather than one key in each browser. Keep a key for each account on your server, and hand it to the element, before or after `space`:
-
-```
-chat.keys = UplinkChat.Keys.fromHex(keyFromYourServer);  // or the hex as it is
-chat.setAttribute('name', account.displayName);
-```
-
-Whoever has a key writes as it, so send it only to the person it belongs to, over your own signed-in connection.
-
-## Look
-
-It has Uplink's own look, light or dark. Each colour, the corners and the font can be set on the element:
-
-```
-uplink-chat {
-  --uplink-bg: #fff; --uplink-panel: #f5f5f2; --uplink-panel-2: #ecece8;
-  --uplink-mist: rgba(5,5,7,.05);
-  --uplink-ink: #050507; --uplink-ink-2: rgba(5,5,7,.74); --uplink-ink-3: rgba(5,5,7,.52);
-  --uplink-line: rgba(5,5,7,.13); --uplink-line-2: rgba(5,5,7,.24);
-  --uplink-accent: #050507; --uplink-on-accent: #fff; --uplink-danger: #c8372c;
-  --uplink-radius: 10px; --uplink-radius-sm: 6px; --uplink-font: system-ui, sans-serif;
-}
-```
-
-Role colours set in the space show on names, and owners, admins and moderators carry a tag beside theirs. On a message its writer didn't sign, as the Uplink app's aren't yet, the tag reads *Owner · unverified*: who wrote it is then the relay's word.
-
-## With a bundler, or on your own server
-
-The element is `web/` in [the SDK's repository](https://github.com/UplinkMessenger/uplink-sdk). Until it is on npm, build it there: `npm install` and `npm run build` give `dist/uplink-chat.js` for a script tag, which you can serve from your own site instead of satellite.im, and `dist/uplink-chat.mjs`, where `import '@uplinkmessenger/uplink-chat'` defines the element and hands you `UplinkChat` and `Keys`.
-
----
-
-# The dashboard
-
-Source: https://uplinkmessenger.com/docs/sdk/dashboard/
-
-> A web page to make a space, put it on your site and run it: who may write, roles, bans. Your key stays in the tab.
-
-The dashboard is [Uplink Admin](https://uplinkmessenger.com/docs/uplink-admin/): an app for looking after a space from a computer or a browser. Make one for your site, get the two lines that put it on a page, and run it with the owner's key or an admin's. Download it for a Mac, Windows or Linux, or open it at [satellite.im/app/admin](https://satellite.im/app/admin/) (satellite.im/sdk/admin brings you there).
-
-> **Your key stays with you.** There is no server of ours in between. The key you add a space with is kept on that computer, in Uplink Admin's own folder and readable only by you (in a browser, in that browser's storage for the site), and never sent anywhere: it signs in to the relay and signs the roster where it is, as the library does in a program. **Forget on this computer** takes it off.
-
-## Make a space
-
-Give it a name, and a relay of your own if it should live there ([Spaces and links](https://uplinkmessenger.com/docs/sdk/spaces/#relay)). The dashboard makes a new key and a space it owns, and shows both: the link, which goes on your pages, and the owner's key.
-
-> **Keep the owner's key safe.** Copy the key somewhere safe before you leave the page, such as a password manager. Whoever has it owns the space: they decide who may write, moderate and ban. Nobody can get it back for you, Uplink included.
-
-## Open a space
-
-Paste the space's link and a key: the owner's, or that of someone the owner made an admin. Add the name you write under as the team, and a relay's hub where the link names none and it isn't Uplink's own. Another key opens the space too, but can only read and write, and the dashboard says so.
-
-A key is open in one dashboard at a time. Open it in a second tab or on another computer and the first lets go, and says why.
-
-## Put it on your site
-
-The two lines for a page, with the link filled in. Choose the layout, chat, feed (posts, with their comments) or live (one line a message, as beside a stream), and light, dark or as the visitor's system, then copy them into your page. [Chat on a web page](https://uplinkmessenger.com/docs/sdk/web/) has the rest.
-
-## Who can write
-
-| Choice | What happens |
-| --- | --- |
-| **Everyone** | Newcomers write as members. For an open chat. |
-| **Leaders post, everyone comments** | Newcomers write under posts, in their comments, and nowhere else. Give your leaders Member and they post. For a feed. |
-| **Only people given a role** | Newcomers read along and are told so. Give someone Member, or a role of the space's own, and they can write. |
-
-Reading is always open to whoever has the link. The second choice gives newcomers a Commenter role with `comment`, as [A feed](https://uplinkmessenger.com/docs/sdk/moderation/#feed) does in code; the third a Viewer role that can't write, as [Roles of your own, and readers](https://uplinkmessenger.com/docs/sdk/moderation/#newcomers) does.
-
-## People
-
-Who is here now, who has a role and who wrote lately, each with their name and id. For each:
-
-- **Role:** moderator, member, one of the space's own, or admin, which only the owner can give. No one can give a role above their own.
-- **Remove:** puts them out now; they may come back.
-- **Ban:** puts them out and keeps them out. The banned have a list of their own, to unban.
-- **Mute:** in a space with calls, mutes their microphone in its calls for everyone.
-
-Someone who isn't there can be given a role or banned by their id.
-
-## Messages
-
-**Write as the team** sends a message under the name you opened with. **Messages** shows the newest as everyone sees them; delete takes one away for everyone.
-
-## On your own server
-
-The dashboard is two static files, `dist/admin/` once `web/` in [the SDK's repository](https://github.com/UplinkMessenger/uplink-sdk) is built. Serve them from anywhere, your own site included, and they work the same.
-
----
-
-# The command line
+# Run a chat room from the command line
 
 Source: https://uplinkmessenger.com/docs/sdk/cli/
 
-> uplink: make a space, read and send, and moderate it from a shell or a script.
+> Use the Uplink CLI to create a room, read messages, post from a script and manage moderators.
 
 `uplink` makes a space for your platform and runs its chat from a terminal, a script or a server, with no code of your own. It is built on the Rust library and speaks to the same relays as the app.
 
-```
+```sh
 cargo install uplink-cli
 ```
 
@@ -9941,6 +10094,8 @@ final ours = Space.create('Acme Lobby', owner).onRelay('relay.acme.example');
 | `open` | A floor people walk around on, hearing who is near. | The chat. |
 
 ## A members-only space has no link
+
+TypeScript requires the [newer source build](https://uplinkmessenger.com/docs/sdk/install/#source) for `Space.createMembersOnly`. The method is missing from npm 0.1.0.
 
 ```ts
 const paid = Space.createMembersOnly('Acme Pro', owner);
@@ -10208,6 +10363,8 @@ Closing the hub leaves every space opened over it.
 Source: https://uplinkmessenger.com/docs/sdk/chat/
 
 > Open a space's chat: its history, what happens in it, sending, replying, threads three levels deep, reactions, pinned messages, comments turned off, editing and typing.
+
+> **TypeScript compatibility.** Nested threads, reactions, pins and controls for comments require a [newer source build](https://uplinkmessenger.com/docs/sdk/install/#source) than npm 0.1.0.
 
 A space's chat, opened over a hub: what was said before you came, what is said while you are there, and everything you can do in it. The same chat the app shows, so people in Uplink see your program's messages as anyone's.
 
@@ -10850,13 +11007,15 @@ await hub.close();
 
 ---
 
-# Cards in messages
+# Put buttons and live links in chat messages
 
 Source: https://uplinkmessenger.com/docs/sdk/embeds/
 
-> Put a card under a message, a trade or an order with its facts and buttons, that opens the thing in your app when tapped.
+> Attach an order or trade to a message and handle button clicks in your own app. See how the web widget delivers click events.
 
 A message can carry cards: a title, a line or two, facts in a row, buttons, a colour, a link, and data of your app's own. A trading app's channel posts a trade as a card, and a tap on it opens that trade in the trading app; a shop posts an order, a game a match. The app and [the chat on a web page](https://uplinkmessenger.com/docs/sdk/web/) draw them, and the data is sealed with the message like its words.
+
+For a working example, [run the welcome bot](https://uplinkmessenger.com/docs/sdk/global-chat/#bot) and send `!rules` from the [website chat widget](https://uplinkmessenger.com/docs/sdk/web/#cards). The bot replies with a card containing a link to the room guide.
 
 ## Send one
 
@@ -11081,11 +11240,13 @@ uplink send "New position" --embed '{"kind":"trade","title":"Long BTC-PERP",
 
 ---
 
-# Roles and moderation
+# Control who can post, comment and moderate
 
 Source: https://uplinkmessenger.com/docs/sdk/moderation/
 
-> The signed roster: roles, permissions, banning, removing, muting, who pins and turns comments off, read-only newcomers, and feeds where newcomers comment.
+> Give moderators specific permissions, let newcomers read or comment, and manage bans. Learn what people with the room link can still see.
+
+> **TypeScript compatibility.** Reactions, pinning and comment controls require a [newer source build](https://uplinkmessenger.com/docs/sdk/install/#source) than npm 0.1.0.
 
 Who may do what in a space is written in its **roster**: the roles, who has which, who is banned and who is muted. Every roster is signed, by the owner or an admin the owner named, and every app and library checks the signature against the owner in the space's link before believing it. A relay can't change it, and nor can anyone in the space without that standing.
 
@@ -11360,6 +11521,8 @@ Someone joining learns the roster from what the relay kept, or from someone ther
 Source: https://uplinkmessenger.com/docs/sdk/members-only/
 
 > Paid spaces with no link: a signed member list, keys that change when anyone is removed, what newcomers can read, and running it from your server.
+
+> **TypeScript compatibility.** Members-only spaces require a [newer source build](https://uplinkmessenger.com/docs/sdk/install/#source) than npm 0.1.0.
 
 A members-only space is read only by the people on its signed member list: a paid group, a course, a desk your customers subscribe to. It has no link. Its owner lets each member in by their public key, and whoever is removed can read nothing said after they leave.
 
@@ -11917,6 +12080,8 @@ Source: https://uplinkmessenger.com/docs/sdk/push/
 
 > Wake a phone when a leader posts or someone answers it, with no words in the push: registering, opening a hint, and what the relay learns.
 
+> **TypeScript compatibility.** Push registration requires a [newer source build](https://uplinkmessenger.com/docs/sdk/install/#source) than npm 0.1.0.
+
 A phone that isn't in the chat can be woken when a leader posts, or when someone answers something it wrote, without the relay, Apple or Google reading a word. Each message that may wake someone goes with a **hint**: why it may wake someone, in the clear, and, sealed with a key made from the space's, the message's id and who wrote it. Never its words: the app opens the chat at the message to show them.
 
 > **The relay's side is coming.** The libraries do the device's side today. Sending the pushes is the relay's, which `PROTOCOL.md` in the SDK specifies and Uplink's relay doesn't do yet. Until a relay says it sends pushes, registering fails and no hint is sent ([What the relay does](https://uplinkmessenger.com/docs/sdk/push/#relay)).
@@ -12134,6 +12299,8 @@ Source: https://uplinkmessenger.com/docs/sdk/reference/
 
 > Every call and event, side by side in TypeScript, Rust, Go and Dart.
 
+> **TypeScript compatibility.** Reactions, pins, members-only spaces and push registration require a [newer source build](https://uplinkmessenger.com/docs/sdk/install/#source) than npm 0.1.0.
+
 The same calls in each library, named the way each language names things: camelCase getters in TypeScript and Dart, snake_case methods in Rust, exported names and explicit errors in Go. Every one is described on its own page; this is for finding your way across.
 
 In Rust, `?` marks a call that answers a `Result`. In Go, those calls answer an `error` too, and the ones that wait take a `context.Context` first.
@@ -12307,17 +12474,16 @@ In Rust, `?` marks a call that answers a `Result`. In Go, those calls answer an 
 
 Source: https://uplinkmessenger.com/docs/sdk/roadmap/
 
-> What the SDK does not do yet: groups of spaces with channels, media, mentions, reports, search, follows, the relay's pushes and member checks, UI kits, calls, files and direct messages.
+> Planned SDK and relay work, including media, search, calls and direct messages.
 
-The SDK does spaces, their chat and their moderation today, in code, [on a web page](https://uplinkmessenger.com/docs/sdk/web/) and from [the dashboard](https://uplinkmessenger.com/docs/sdk/dashboard/), with threads three levels deep, reactions, [pinned messages](https://uplinkmessenger.com/docs/sdk/chat/#pins), [comments turned off on a post](https://uplinkmessenger.com/docs/sdk/chat/#comments), [members-only spaces](https://uplinkmessenger.com/docs/sdk/members-only/), and the device's side of [push notifications](https://uplinkmessenger.com/docs/sdk/push/). These are what is planned next, roughly in order. Each gets its own page when it is out. Several need work on Uplink's relay as well as in the libraries, so they come when the relay has it too.
+The [TypeScript SDK is available on npm](https://uplinkmessenger.com/docs/sdk/install/). The [web widget](https://uplinkmessenger.com/docs/sdk/web/) ships as a pinned script. The source checkout also includes [groups, channels and group profiles](https://github.com/UplinkMessenger/uplink-sdk#readme). Check package and relay support separately.
+
+The [SDK source build](https://uplinkmessenger.com/docs/sdk/install/#source) supports spaces, chat and moderation, in code, [on a web page](https://uplinkmessenger.com/docs/sdk/web/) and from [the dashboard](https://uplinkmessenger.com/docs/sdk/dashboard/), with threads three levels deep, reactions, [pinned messages](https://uplinkmessenger.com/docs/sdk/chat/#pins), [comments turned off on a post](https://uplinkmessenger.com/docs/sdk/chat/#comments), [members-only spaces](https://uplinkmessenger.com/docs/sdk/members-only/), and the device's side of [push notifications](https://uplinkmessenger.com/docs/sdk/push/). These are what is planned next, roughly in order. Each gets its own page when it is out. Several need work on Uplink's relay as well as in the libraries, so they come when the relay has it too.
 
 | What | What it'll do |
 | --- | --- |
 | **The relay's side of pushes and members-only spaces** (Coming soon) | Uplink's relay sending pushes to APNs and Firebase, and letting only a members-only space's members into its room, as `PROTOCOL.md` specifies. The libraries already do their side. |
 | **The app reading them** (Coming soon) | Uplink's app showing replies under comments, reactions and pinned messages, keeping comments off where a post's are, and opening members-only spaces. Until then it shows replies as comments on their post. |
-| **Groups and channels** (Coming soon) | A group of spaces, its channels, that share one membership: joining the group lets someone into its channels, and putting them out of it puts them out of all of them. |
-| **Group profiles** (Coming soon) | A group's avatar, description, links and the markets it trades, signed by its owner, so a relay can't change them. |
-| **Comments off for a channel** (Coming soon) | Comments turned off on every post in a channel at once, as the channel's own setting, beside turning them off on one post as today. |
 | **Join requests** (Coming soon) | Asking to join a group, and its leaders letting the asker in or turning them down, with a push to the asker. Needs the relay. |
 | **Member and online counts** (Coming soon) | How many are in a space, and how many are there now. Needs the relay. |
 | **Channel summaries and read markers** (Coming soon) | Each channel's last message and how many are unread, for a list of channels, and where someone has read to, kept the same across their devices. Needs the relay. |
@@ -12330,6 +12496,5 @@ The SDK does spaces, their chat and their moderation today, in code, [on a web p
 | **A circle's spaces as one** (Coming soon) | Open a circle from its invite and reach every space in it through one object, instead of a link for each, so a platform can bring a whole circle into its own pages. |
 | **UI kits** (Coming soon) | Ready-made chat screens for Flutter, React Native, and iOS, Android and desktop apps, that look and behave like Uplink's own. |
 | **Calls, files and direct messages** (Coming soon) | Joining a voice space's call, sending and fetching files, and writing to one person, as the app does. |
-| **The TypeScript libraries on npm** (Coming soon) | So they are installed the usual way, as the Rust, Go and Dart ones are, instead of from the repository. |
 
 Want something not on the list, or one sooner? Open an issue at [github.com/UplinkMessenger/uplink-sdk](https://github.com/UplinkMessenger/uplink-sdk/issues), or [share feedback](https://uplinkmessenger.com/docs/feedback/).
