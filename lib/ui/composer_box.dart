@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/services.dart' show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey, TextCapitalization, TextInputAction, TextInputType;
@@ -20,9 +21,8 @@ import '../art/lucide.g.dart';
 import '../art/lucide_more.dart';
 import 'common.dart' show Choice, editingMenu, RightClick, MenuTarget, showChoices, IconTap;
 import 'nav_bar.dart' show NavPill;
-import 'shell.dart' show AppShell, pillScrolledScale;
+import 'shell.dart' show pillScrolledScale;
 import 'feedback_tab.dart' show FeedbackTab;
-import 'update_banner.dart' show UpdateTab, updatesOverComposer;
 import '../sms.dart' show Sms;
 import '../platform_info.dart';
 import 'text_select_gestures.dart';
@@ -39,12 +39,12 @@ import 'text_select_gestures.dart';
 /// The buttons are held to the box's bottom corners, so as the words take more lines they stay on the last one.
 /// [field] keeps its place in the tree throughout, so the keyboard stays up.
 class ComposerBox extends StatefulWidget {
-  const ComposerBox({super.key, required this.field, required this.typing, this.plus, this.ends = const [], this.below = const [], this.ground, this.flush = false, this.carriesUpdate = false});
+  const ComposerBox({super.key, required this.field, required this.typing, this.plus, this.ends = const [], this.below = const [], this.ground, this.flush = false, this.asksFeedback = false});
   final Widget field;
 
-  /// The box of a conversation's or a space's own page: on a computer, a newer Uplink is told on a tab over it
-  /// ([UpdateTab]). Not a box set in a card or a drawer (a profile's).
-  final bool carriesUpdate;
+  /// The box of a conversation's or a space's own page: feedback is asked for on a tab over it once a
+  /// few messages have been sent ([FeedbackTab]). Not a box set in a card or a drawer (a profile's).
+  final bool asksFeedback;
 
   /// The box's colour where it stands on something already the composer's grey (a profile card's drawer); the
   /// look's composer colour where null.
@@ -92,11 +92,7 @@ class _ComposerBoxState extends State<ComposerBox> {
             ]);
           })
         : _box(context, plus, buttons);
-    // On a computer's wide window only: a narrow one has the list's card, as a phone has (its page keeps all its room).
-    final wide = AppShell.maybeOf(context) != null ? AppShell.wideOf(context) : MediaQuery.sizeOf(context).width >= AppShell.wideAt;
-    final updating = widget.carriesUpdate && updatesOverComposer && wide;
-    // A conversation's or a space's own box asks for feedback once a few messages have been sent (lib/ui/feedback_tab.dart).
-    return widget.carriesUpdate ? FeedbackTab(updating: updating, child: updating ? UpdateTab(child: box) : box) : box;
+    return widget.asksFeedback ? FeedbackTab(child: box) : box;
   }
 
   Widget _box(BuildContext context, Widget? plus, List<Widget> buttons) {
@@ -108,13 +104,19 @@ class _ComposerBoxState extends State<ComposerBox> {
     final typing = widget.typing && !identical(widget.ends, widget.below);
     final gap = t.space(1);
     final words = t.space(3);
+    // Each button stands in the middle of a line as high as the words' ([composerLine]), and that line at the box's foot.
+    final line = composerLine(context).height;
+    Widget onLine(List<Widget> buttons) => ConstrainedBox(
+          constraints: BoxConstraints(minHeight: line),
+          child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
+        );
     final shape = t.raw('app-compose-shape');
     final styled = t.graphite || shape != null;
-    final edge = styled ? t.color('app-graphite-edge') : null;
+    final edge = styled ? t.colorOf('var(--app-control-rule, var(--app-graphite-edge))') : null;
     return _whole(Padding(
       padding: EdgeInsets.symmetric(horizontal: widget.flush ? 0 : t.space(1)),
       child: Container(
-        constraints: BoxConstraints(minHeight: t.lenOf('2.75rem')),
+        constraints: BoxConstraints(minHeight: line + t.lenOf('0.5rem')),
         padding: EdgeInsets.all(t.lenOf('0.25rem')),
         // Its corners under the look's radius scale, and a rule round it where the look draws them (Sharp's paper-2
         // field on white was 1.2:1 and all but vanished beside its ruled search field).
@@ -131,7 +133,7 @@ class _ComposerBoxState extends State<ComposerBox> {
         // Lay out both button groups before the field. The hint, draft and caret
         // have their final inset on the first frame, even with custom controls.
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          if (plus != null) _inOrder(1, plus),
+          if (plus != null) _inOrder(1, onLine([plus])),
           SizedBox(width: plus == null ? words : gap),
           Expanded(key: const ValueKey('composer-field'), child: _inOrder(0, widget.field)),
           _inOrder(2, AnimatedSwitcher(
@@ -149,11 +151,9 @@ class _ComposerBoxState extends State<ComposerBox> {
             switchInCurve: const Interval(0.5, 1, curve: Curves.easeOut),
             switchOutCurve: const Interval(0.5, 1, curve: Curves.easeIn),
             layoutBuilder: (current, previous) => Stack(alignment: AlignmentDirectional.bottomEnd, children: [...previous, ?current]),
-            child: Row(
+            child: KeyedSubtree(
               key: ValueKey(typing),
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
+              child: onLine([
                 if (buttons.isEmpty) SizedBox(width: words) else ...[
                   ...buttons.take(buttons.length - 1),
                   MotionCue(
@@ -165,7 +165,7 @@ class _ComposerBoxState extends State<ComposerBox> {
                     child: buttons.last,
                   ),
                 ],
-              ],
+              ]),
             ),
           )),
         ]),
@@ -238,6 +238,20 @@ TextStyle composerTextStyle(Tokens page, {double? fontSize}) {
   return pageText(t, fontSize ?? t.chatTextSize, color: t.color('app-ink'), height: 1.3);
 }
 StrutStyle composerStrutStyle(TextStyle style) => StrutStyle.fromTextStyle(style, forceStrutHeight: true, leadingDistribution: TextLeadingDistribution.even);
+
+/// The side of a button of its own a chat puts in its composer (Stop, Save edit, Wallet), and the least height of the
+/// box's one line: [composerButtons]' own on a computer, a little more to the finger on a phone.
+double composerButtonSize(Tokens t) => t.lenOf(t.graphite && !t.touchLayout ? '2rem' : '2.25rem');
+
+/// One line of a [ComposerBox], the words' and the buttons' alike: how high it is, and the room ([pad]) the words keep
+/// above and below them, which puts the last line of any number on the buttons' middle. A line is as high as the
+/// buttons, or as the words where they are set larger.
+({double height, double pad}) composerLine(BuildContext context) {
+  final t = context.tokens;
+  final words = MediaQuery.textScalerOf(context).scale(t.chatTextSize) * 1.3;
+  final height = math.max(composerButtonSize(t), words + 2 * t.lenOf('0.3rem'));
+  return (height: height, pad: (height - words) / 2);
+}
 const composerLeading = TextHeightBehavior(leadingDistribution: TextLeadingDistribution.even);
 
 /// A composer's words field as a screen reader finds it in a browser (lib/web), where an element of the page stands for
@@ -303,6 +317,7 @@ class _ComposerFieldState extends State<ComposerField> with WidgetsBindingObserv
     final t = context.tokens;
     final style = composerTextStyle(t, fontSize: widget.fontSize);
     final strut = composerStrutStyle(style);
+    final line = composerLine(context);
     final controller = widget.controller, focusNode = widget.focusNode, hint = widget.hint, enterSends = widget.enterSends;
     // A finger down and up close by (a tap gesture here loses to the field's own).
     return Listener(
@@ -316,11 +331,11 @@ class _ComposerFieldState extends State<ComposerField> with WidgetsBindingObserv
         _field.currentState?.requestKeyboard();
       },
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: t.lenOf('2.25rem')),
+        constraints: BoxConstraints(minHeight: line.height),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           child: Padding(
-            padding: EdgeInsets.symmetric(vertical: t.lenOf('0.3rem')),
+            padding: EdgeInsets.symmetric(vertical: line.pad),
             child: Stack(children: [
               if (controller.text.isEmpty) composerHint(IgnorePointer(child: Text(hint, style: style.copyWith(color: t.color('app-ink-3')), strutStyle: strut, textHeightBehavior: composerLeading))),
               composerSemantics(

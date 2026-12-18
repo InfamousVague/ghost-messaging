@@ -12,6 +12,7 @@ import '../platform_info.dart';
 
 
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, HapticFeedback, TextCapitalization, TextInputAction, TextInputType, rootBundle;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 import 'interaction_motion.dart';
@@ -1074,6 +1075,7 @@ class InboxLine extends StatelessWidget {
       onPerson: who == null ? null : () => showProfile(context, who),
       reactions: [for (final r in m.reactions) (emoji: r.emoji, count: r.count, mine: r.mine)],
       reactionsKey: ValueKey('reactions-${m.id}'),
+      loadReactionWho: _reactionLoaders(m),
       onReact: react ? onReact : null,
       onAddReaction: react ? onMenu : null,
       body: (context, maxWidth) => Opacity(opacity: going ? 0.6 : 1, child: _body(context, shown)),
@@ -2104,10 +2106,14 @@ class InboxSticker extends StatelessWidget {
   }
 }
 
+ReactionLoaders _reactionLoaders(InboxMessage m) => {
+  for (final r in m.reactions) if (r.loadNames != null) r.emoji: r.loadNames!,
+};
+
 /// [bubble] with [m]'s reactions stuck on it, as a text's are (lib/ui/reaction_stickers.dart).
 Widget _withReactions(BuildContext context, InboxMessage m, VoidCallback? onTap, Widget bubble) => m.reactions.isEmpty
     ? bubble
-    : ReactionStickers(bubble: bubble, seed: '${m.date.millisecondsSinceEpoch}:${m.id}', kinds: [for (final r in m.reactions) (emoji: r.emoji, count: r.count)], onTap: inboxMessageSent(m) ? onTap : null);
+    : ReactionStickers(bubble: bubble, loadWho: _reactionLoaders(m), seed: '${m.date.millisecondsSinceEpoch}:${m.id}', kinds: [for (final r in m.reactions) (emoji: r.emoji, count: r.count)], onTap: inboxMessageSent(m) ? onTap : null);
 
 /// The reactions offered over a network message's menu; yours ringed, and a press on one takes it off.
 class InboxReactionRow extends StatelessWidget {
@@ -2123,39 +2129,47 @@ class InboxReactionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final side = t.lenOf('2.75rem');
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(t.space(3), t.space(3), t.space(3), t.space(1)),
-      child: Wrap(spacing: t.space(1), runSpacing: t.space(1), alignment: WrapAlignment.center, children: [
-        for (final e in choices)
-          GlacierPressable(
-            onPressed: () => onPick(e),
-            semanticLabel: mine.contains(e) ? 'Take off $e' : 'React $e',
-            builder: (context, state) => Container(
-              width: side,
-              height: side,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: state.pressed ? t.color('app-paper-3') : null,
-                border: mine.contains(e) ? Border.all(color: t.color('app-accent'), width: 2) : null,
-              ),
-              child: Text(e, style: pageText(t, t.lenOf('1.45rem'), height: 1.1)),
-            ),
-          ),
-        if (onMore != null)
-          GlacierPressable(
-            key: const ValueKey('inbox-react-more'),
-            onPressed: onMore,
-            semanticLabel: 'More reactions'.t,
-            builder: (context, state) => Container(
-              width: side,
-              height: side,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: state.pressed ? t.color('app-paper-3') : null),
-              child: AppIcon(Lucide.plus, size: 22, wash: false, color: t.color('app-ink-2')),
-            ),
-          ),
-      ]),
+    final scroll = ScrollConfiguration.of(context);
+    return ScrollConfiguration(
+      behavior: scroll.copyWith(scrollbars: false, dragDevices: {...scroll.dragDevices, PointerDeviceKind.mouse}),
+      child: Center(
+        heightFactor: 1,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsetsDirectional.fromSTEB(t.space(3), t.space(3), t.space(3), t.space(1)),
+          child: Row(spacing: t.space(1), mainAxisSize: MainAxisSize.min, children: [
+              for (final e in choices)
+                GlacierPressable(
+                  onPressed: () => onPick(e),
+                  semanticLabel: mine.contains(e) ? 'Take off $e' : 'React $e',
+                  builder: (context, state) => Container(
+                    width: side,
+                    height: side,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: state.pressed ? t.color('app-paper-3') : null,
+                      border: mine.contains(e) ? Border.all(color: t.color('app-accent'), width: 2) : null,
+                    ),
+                    child: Text(e, style: pageText(t, t.lenOf('1.45rem'), height: 1.1)),
+                  ),
+                ),
+              if (onMore != null)
+                GlacierPressable(
+                  key: const ValueKey('inbox-react-more'),
+                  onPressed: onMore,
+                  semanticLabel: 'More reactions'.t,
+                  builder: (context, state) => Container(
+                    width: side,
+                    height: side,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: state.pressed ? t.color('app-paper-3') : null),
+                    child: AppIcon(Lucide.plus, size: 22, wash: false, color: t.color('app-ink-2')),
+                  ),
+                ),
+          ]),
+        ),
+      ),
     );
   }
 }
@@ -2541,6 +2555,7 @@ class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserve
       listenable: _n.changesFor(widget.chatId),
       builder: (context, _) {
         final style = composerTextStyle(t);
+        final line = composerLine(context);
         final strut = composerStrutStyle(style);
         final enterSends = app.enterSends;
         // Laid out as a conversation of texts is (Matt, 2026-11-15: "The compose window should also use the exact same
@@ -2582,7 +2597,7 @@ class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserve
                   label: 'Stop',
                   filled: true,
                   size: 17,
-                  box: t.lenOf('2.25rem'),
+                  box: composerButtonSize(t),
                   onPressed: () => _n.stopIn(widget.chatId, thread: widget.thread),
                 )
               : null,
@@ -2632,8 +2647,8 @@ class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserve
           if (_editing == null && _files.isNotEmpty) _FilesStrip(files: _files, onRemove: (f) => setState(() => _files.remove(f))),
           if (widget.thread == null) ScheduledStrip(to: schedule),
           ComposerBox(
-          // A newer Uplink is told over the chat's own box, once (UpdateTab), not over its thread's beside it.
-          carriesUpdate: widget.thread == null,
+          // Feedback is asked for over the chat's own box, once (FeedbackTab), not over its thread's beside it.
+          asksFeedback: widget.thread == null,
           typing: _text.text.isNotEmpty,
           plus: buttons.plus,
           ends: buttons.ends,
@@ -2649,11 +2664,11 @@ class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserve
               if (down != null && (e.position - down).distance < 18) _keys();
             },
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: t.lenOf('2.25rem')),
+              constraints: BoxConstraints(minHeight: line.height),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: t.lenOf('0.3rem')),
+                  padding: EdgeInsets.symmetric(vertical: line.pad),
                   child: Stack(children: [
                     if (_text.text.isEmpty)
                       IgnorePointer(child: Text(widget.thread != null ? 'Reply in thread'.t : _n is ClaudeNetwork

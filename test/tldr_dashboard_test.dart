@@ -9,12 +9,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ghost_messaging/ai/qwen.dart';
 import 'package:ghost_messaging/app_state.dart';
 import 'package:ghost_messaging/art/app_icon.dart' show AppIcon;
+import 'package:ghost_messaging/art/lucide.g.dart';
 import 'package:ghost_messaging/circles/circles.dart';
 import 'package:ghost_messaging/friends/buddies.dart';
 import 'package:ghost_messaging/inbox/inbox.dart';
@@ -547,6 +549,144 @@ void main() {
     });
   }
 
+
+  // Matt, 2026-12-18: "the selected message pill should extend to include the indicators too". The wash under a pointer
+  // stopped short of the mark at the row's end; the selected one did not.
+  for (final direction in TextDirection.values) {
+    testWidgets('a row\'s wash, selected, hovered or pressed, holds the mark at its end ($direction)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      _seedSpaces();
+      final state = AppState()..setTheme('dark')..set(NavStyle.pref, NavStyle.rail.name);
+      await pumpScreen(tester, await loadSheet(tester), const AppShell(), state,
+          size: const Size(1280, 860), platform: 'desktop', theme: 'dark', direction: direction);
+      await settle(tester);
+
+      /// The grounds drawn in the row of [key], its corners rounded: the selected one, and the pointer's.
+      List<Rect> washes(String key) => [
+            for (final e in find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(DecoratedBox)).evaluate())
+              if ((e.widget as DecoratedBox).decoration case BoxDecoration(color: final Color c, borderRadius: BorderRadius()) when c.a > 0 && c.a < .11)
+                if (tester.getRect(find.byElementPredicate((x) => x == e)) case final Rect r when r.width > 200) r,
+          ];
+      Finder mark(String key) => key == 'text:2'
+          ? find.descendant(of: find.byKey(ValueKey(key)), matching: find.byWidgetPredicate((w) => w is AppIcon && w.icon == Lucide.checkCheck))
+          : find.byKey(ValueKey('tldr-mark-$key'));
+      void holds(String key, int count, String why) {
+        final at = tester.getRect(mark(key));
+        final found = washes(key);
+        expect(found, hasLength(count), reason: why);
+        for (final wash in found) {
+          expect(wash.expandToInclude(at), wash, reason: '$why: $wash holds $at');
+          expect(wash, found.first, reason: '$why: one shape');
+          if (key == 'text:2') expect(direction == TextDirection.ltr ? wash.right - at.right : at.left - wash.left, greaterThan(8), reason: why);
+        }
+      }
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      // One read, with its ticks, and one unread, with its button.
+      for (final key in ['text:2', 'text:1']) {
+        final words = find.descendant(of: _card(key), matching: find.byType(Text)).first;
+        await mouse.moveTo(Offset.zero);
+        await settle(tester);
+        final markAt = tester.getRect(mark(key)), wordsAt = tester.getRect(words);
+        expect(washes(key), isEmpty);
+        await mouse.moveTo(tester.getCenter(words));
+        await settle(tester);
+        holds(key, 1, '$key hovered');
+        if (key == 'text:2') {
+          (await Drawn.of(tester, find.byType(WidgetsApp).evaluate().single)).keep('build/tldr/row-hover-${direction.name}.png');
+        }
+        await mouse.moveTo(tester.getCenter(mark(key)));
+        await settle(tester);
+        holds(key, 1, '$key with the pointer on its mark');
+        await mouse.moveTo(tester.getCenter(words));
+        await mouse.down(tester.getCenter(words));
+        await tester.pump(const Duration(milliseconds: 150));
+        holds(key, 1, '$key pressed');
+        await mouse.up();
+        await settle(tester);
+        expect(_spot(key), findsOneWidget);
+        holds(key, 2, '$key selected, still hovered');
+        await mouse.moveTo(Offset.zero);
+        await settle(tester);
+        holds(key, 1, '$key selected');
+        expect(tester.getRect(mark(key)), markAt, reason: 'nothing moves as it is chosen');
+        expect(tester.getRect(words).topLeft.dy, wordsAt.topLeft.dy);
+        expect(direction == TextDirection.ltr ? tester.getRect(words).left : tester.getRect(words).right,
+            direction == TextDirection.ltr ? wordsAt.left : wordsAt.right);
+        if (key == 'text:2') {
+          (await Drawn.of(tester, find.byType(WidgetsApp).evaluate().single)).keep('build/tldr/row-selected-${direction.name}.png');
+        }
+      }
+
+      // The button in the row is still its own: to a screen reader, and to a press, which reads and does not choose.
+      expect(tester.getSemantics(mark('net:telegram:ana')), isSemantics(label: 'Mark as read', isButton: true, hasTapAction: true));
+      await tester.tap(mark('net:telegram:ana'));
+      await settle(tester);
+      expect(telegram.reads, ['ana']);
+      expect(_spot('text:1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+  }
+
+  // Matt, 2026-12-18: "the open thread button is missing padding on the left and right so the icon is right up against
+  // the edge". Its ground reaches past the card's content, so the icon at rest stays level with the line above it.
+  for (final direction in TextDirection.values) {
+    testWidgets('the quiet buttons have equal room at both ends, the foot\'s level with the card\'s content ($direction)', (tester) async {
+      _seedSpaces();
+      final state = AppState()..setTheme('dark')..set(NavStyle.pref, NavStyle.rail.name);
+      await pumpScreen(tester, await loadSheet(tester), const AppShell(), state,
+          size: const Size(1280, 860), platform: 'desktop', theme: 'dark', direction: direction);
+      await settle(tester);
+      await tester.tap(_card('text:1'));
+      await settle(tester);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      final spot = _spot('text:1');
+      final usual = tester.element(spot).tokens.space(2); // as a context menu's rows have
+      final ltr = direction == TextDirection.ltr;
+      // The replies' row is as wide as the card's content.
+      final content = tester.getRect(find.byKey(const ValueKey('tldr-replies-text:1')));
+      Finder within(String key, Type type) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(type));
+
+      for (final key in ['tldr-open', 'tldr-mark', 'tldr-mark-all', 'tldr-previous', 'tldr-next']) {
+        final icon = tester.getRect(within(key, AppIcon)), words = tester.getRect(within(key, Text));
+        if (key == 'tldr-open') {
+          expect(ltr ? icon.left : icon.right, closeTo(ltr ? content.left : content.right, .01), reason: 'the icon starts where the content does');
+        }
+        if (key == 'tldr-mark') {
+          expect(ltr ? words.right : words.left, closeTo(ltr ? content.right : content.left, .01), reason: 'the words end where the content does');
+        }
+        await mouse.moveTo(tester.getCenter(within(key, Text)));
+        await settle(tester);
+        final wash = find.descendant(of: find.byKey(ValueKey(key)), matching: find.byWidgetPredicate(
+            (w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).color != null));
+        expect(wash, findsOneWidget, reason: key);
+        final ground = tester.getRect(wash), held = icon.expandToInclude(words);
+        expect(held.left - ground.left, closeTo(ground.right - held.right, .01), reason: '$key: the same at both ends');
+        expect(held.left - ground.left, greaterThanOrEqualTo(usual - .01), reason: key);
+        expect(ground.height, 36, reason: key);
+        expect(tester.getRect(within(key, AppIcon)), icon, reason: '$key: nothing moves under the pointer');
+        if (key == 'tldr-open' || key == 'tldr-mark') {
+          final card = tester.getRect(spot);
+          expect(card.deflate(2).expandToInclude(ground), card.deflate(2), reason: '$key: inside the card');
+          // All of the ground answers the pointer, the part past the content too.
+          await mouse.moveTo(Offset.zero);
+          await settle(tester);
+          expect(wash, findsNothing);
+          await mouse.moveTo((key == 'tldr-open') == ltr ? ground.centerLeft + const Offset(2, 0) : ground.centerRight - const Offset(2, 0));
+          await settle(tester);
+          expect(wash, findsOneWidget, reason: '$key answers at its edge');
+        }
+        (await Drawn.of(tester, find.byType(WidgetsApp).evaluate().single)).keep('build/tldr/$key-hover-${direction.name}.png');
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('in the light look, and nothing in the dashboard reads a card as read', (tester) async {
     _seedSpaces();
