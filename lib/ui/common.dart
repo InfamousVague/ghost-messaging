@@ -657,6 +657,7 @@ class IconTap extends StatelessWidget implements UsageLabeled {
       return DialupTool(icon: icon, label: label, onPressed: onPressed, size: size, color: color, box: t.lenOf('2.75rem'));
     }
     final motion = UiMotion.of(context);
+    final square = filled && t.graphite && icon != Lucide.send;
     return GlacierPressable(
       onPressed: onPressed,
       semanticLabel: label,
@@ -677,8 +678,8 @@ class IconTap extends StatelessWidget implements UsageLabeled {
               width: box,
               height: box,
               decoration: BoxDecoration(
-                shape: filled && t.graphite ? BoxShape.rectangle : BoxShape.circle,
-                borderRadius: filled && t.graphite ? BorderRadius.circular(7) : null,
+                shape: square ? BoxShape.rectangle : BoxShape.circle,
+                borderRadius: square ? BorderRadius.circular(7) : null,
                 color: filled
                     ? (off ? t.color('app-paper-3') : t.color('app-accent'))
                     : (state.pressed ? t.color('app-paper-3') : const Color(0x00000000)),
@@ -914,6 +915,7 @@ class _Face extends StatelessWidget {
   Widget build(BuildContext context) {
     // The Claude chat's face, and Claude's in it (lib/claude/claude_network.dart): its own mark, not a "C" (Matt,
     // 2026-12-10: "Claude does not show it's correct logo for the avatar image").
+    if (person.address == 'local:local') return ClaudeFace(size: size, square: square, assistant: Assistant.local);
     if (person.address == 'codex:codex') return ClaudeFace(size: size, square: square, assistant: Assistant.codex);
     if (person.address == ClaudeNetwork.address) return ClaudeFace(size: size, square: square);
     return GlacierScope(
