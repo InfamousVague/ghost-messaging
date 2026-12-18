@@ -52,7 +52,7 @@ import 'net/p2p/node_factory.dart';
 import 'people.dart';
 import 'plugins/notify_hush.dart' show NotifyHush;
 import 'plugins/pack/pack.dart' show InstalledPlugins;
-import 'plugins/plugin.dart' show MessageFacts;
+import 'plugins/plugin.dart' show SmsFacts;
 import 'plugins/plugin_sync.dart' show PluginSync;
 import 'voice/channels.dart';
 import 'voice/mention_alerts.dart';
@@ -82,6 +82,7 @@ import 'ui/files_space/share_in.dart';
 import 'ui/sign_in_asks.dart';
 import 'first_start.dart';
 import 'inbox/alerts.dart';
+import 'plugins/workspace_collections.dart';
 import 'keep_running.dart';
 import 'plugins/human_check.dart' show startHumanCheck;
 import 'files/files_store.dart';
@@ -218,13 +219,15 @@ Future<void> main() async {
   unawaited(ResourcePacks.instance.start(state));
   // The VPN (lib/vpn/vpn.dart), where it was left on with a lease still good: brought back without asking the wallet.
   if (Vpn.instance.offered) unawaited(Vpn.instance.resume());
-  // Stardust on chain (lib/stardust/stardust_v2.dart): the Uplink wallet links itself once the relay says the chain is
-  // the only ledger, and spends by signature are followed to the end.
-  // Friends are told which wallet is this account's own, so what they send can't be sent elsewhere by the relay.
-  StardustV2.instance.onLinkedHere = (chain, address) => unawaited(Buddies.instance.sayWallet(chain, address));
-  StardustV2.instance.watch();
-  // Pay to DM me (GMFB-161): a paid request answered gives its Stardust back, or keeps it where it was blocked.
-  Buddies.onPaidAnswer = (b, keep) => unawaited(keep ? PayToDm.instance.kept(b) : PayToDm.instance.answered(b));
+  if (!StoreBuild.on) {
+    // Stardust on chain (lib/stardust/stardust_v2.dart): the Uplink wallet links itself once the relay says the chain is
+    // the only ledger, and spends by signature are followed to the end.
+    // Friends are told which wallet is this account's own, so what they send can't be sent elsewhere by the relay.
+    StardustV2.instance.onLinkedHere = (chain, address) => unawaited(Buddies.instance.sayWallet(chain, address));
+    StardustV2.instance.watch();
+    // Pay to DM me (GMFB-161): a paid request answered gives its Stardust back, or keeps it where it was blocked.
+    Buddies.onPaidAnswer = (b, keep) => unawaited(keep ? PayToDm.instance.kept(b) : PayToDm.instance.answered(b));
+  }
   // The app's lock (GMFB-46, lib/app_lock), read before the first page is drawn: with a PIN set the app opens locked.
   // An iPhone keeps the lock's record as a computer does (the Keychain, and a file that says it is set).
   // Asked for above, beside the language.
@@ -239,7 +242,7 @@ Future<void> main() async {
   await InstalledPlugins.instance.load(state, appVersion: appVersion);
   // Someone opened the app while it was still reading, started with no screen: an ordinary start from here.
   if (_screenIsHere) _nowOnScreen();
-  // Usage events to PostHog, under the username (lib/analytics): on unless switched off, and only in a build with a key.
+  // Usage events to PostHog, under the username (lib/analytics), opt-in on the App Store, and only in a build with a key.
   // A start with no screen is nobody opening the app: that is said once someone does.
   Analytics.instance.start(state, appVersion: appVersion, opened: !Sms.noScreen);
   // Which plugins are on, synced across the Uplink account's devices (GMFB-9: lib/plugins/plugin_sync.dart): the
@@ -491,7 +494,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     Analytics.instance.permissions(s.notifications, s.contacts, first ? 'startup' : 'foreground', requested: false);
     // Whether the phone's contacts can be read, before the list is drawn: without them plugins from other developers
     // see nothing, since a contact can't be told from a stranger (lib/plugins/pack/format.dart packSees).
-    MessageFacts.heardStatus(s);
+    SmsFacts.heardStatus(s);
     if (!mounted) return;
     // Texts may be passed by (Matt, 2026-11-20: "rework the onboarding on mobile so that SMS is not required and you
     // can 'skip this step'"): the app opens without them, and asks Android for none (Sms.textsOff).
@@ -542,6 +545,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // where the person chose that (lib/keep_running.dart, GMFB-28).
       final running = KeepRunning.instance ??= (KeepRunning(keep: (names, {required calls}) => unawaited(Sms.instance.keepNetworks(names, calls: calls)))..follow(app));
       InboxAlerts.instance ??= InboxAlerts(
+        quiet: (network, chat) => spaceQuiet(app, network, chat),
         notify: (a) => Sms.instance.notifyInbox(a.key, network: a.network, title: a.title, body: a.body, group: a.group),
         cancel: Sms.instance.cancelInbox,
         keepAlive: running.networks,

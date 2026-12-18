@@ -75,6 +75,19 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
         if MainFlutterWindow.ownTopBar, let dark = a["dark"] as? Bool { self.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
         self.placeLights()
         result(nil)
+      case "splashInset":
+        result(Double(self.splashInset))
+      case "expandSplash":
+        // Flutter grows the visible scene on a clear canvas. Do not show a
+        // second, larger window background or the traffic lights behind it.
+        guard self.splashInset > 0, let target = self.appFrame,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
+          return result(false)
+        }
+        self.isMovableByWindowBackground = false
+        self.setFrame(target, display: true)
+        result(true)
       case "splash":
         if (call.arguments as? Bool) == false { self.leaveSplash() }
         result(nil)
@@ -265,7 +278,9 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
     guard fullFrame == nil else { return }
     fullFrame = frame
     fullMin = minSize
-    let size = NSSize(width: 300, height: 340)
+    splashInset = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 0 : 30
+    transparentScene(splashInset > 0)
+    let size = NSSize(width: 300 + 2 * splashInset, height: 340)
     minSize = size
     styleMask.remove(.resizable)
     for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { standardWindowButton(b)?.isHidden = true }
@@ -276,6 +291,7 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
 
   // The clear margin is part of the same Flutter view. The lake, the islands
   // and their moving landmarks therefore have just one pixel grid and clock.
+  private var splashInset: CGFloat = 0
   private var orbitWidth: CGFloat = 684
   private var orbitInset: CGFloat = 0
   private var normalBackground: NSColor?
@@ -304,6 +320,7 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
       fullMin = minSize
     }
     let screen = (self.screen ?? NSScreen.main)?.visibleFrame ?? frame
+    splashInset = 0
     // Keep the Orbit scene in proportion on smaller displays.
     transparentScene(orbitInset > 0)
     let compact = NSSize(width: 684 + 2 * orbitInset, height: 760)
@@ -319,20 +336,28 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
     placeLights()
   }
 
+  private var appFrame: NSRect? {
+    guard let full = fullFrame else { return nil }
+    let screen = (self.screen ?? NSScreen.main)?.visibleFrame ?? full
+    let w = min(full.width, screen.width), h = min(full.height, screen.height)
+    return NSRect(x: screen.midX - w / 2, y: screen.midY - h / 2, width: w, height: h)
+  }
+
   /// The app is ready: the window as it was meant to be, centred where the splash was.
   private func leaveSplash() {
     orbitInset = 0
     orbitWidth = 684
     transparentScene(false)
-    guard let full = fullFrame else { return }
+    guard let target = appFrame else { return }
     fullFrame = nil
     styleMask.insert(.resizable)
     minSize = fullMin
     for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { standardWindowButton(b)?.isHidden = false }
     isMovableByWindowBackground = false
-    let screen = (self.screen ?? NSScreen.main)?.visibleFrame ?? full
-    let w = min(full.width, screen.width), h = min(full.height, screen.height)
-    setFrame(NSRect(x: screen.midX - w / 2, y: screen.midY - h / 2, width: w, height: h), display: true, animate: true)
+    if frame != target {
+      let animate = splashInset == 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      setFrame(target, display: true, animate: animate)
+    }
     placeLights()
   }
 

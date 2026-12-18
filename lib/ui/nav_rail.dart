@@ -9,7 +9,7 @@
 /// The circles and workspaces are in the order the person put them, some in folders, as Discord's servers are (Matt,
 /// 2026-12-10; lib/ui/rail_order.dart, and lib/ui/rail_folders.dart for the moving and the folders).
 ///
-/// Contacts, My files, Wallet, Plugins and New are under them, the plus last, scrolling with them, and your face and Settings are a panel
+/// Contacts, My files, Wallet, Shop, Plugins and New are under them, the plus last, scrolling with them, and your face and Settings are a panel
 /// laid over the foot of the rail and the list together, as Discord's are (Matt, 2026-12-10: "also justify the +,
 /// friends buttons under the circles in the same sliding part of the navigation rail, make the profile render over the
 /// bottom of the sidebar like discord does ... but replace the notification bell with the settings button";
@@ -25,6 +25,7 @@ import 'package:flutter/services.dart' show HapticFeedback, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
+import '../kit/settings_type.dart' show pageText;
 import '../kit/graphite.dart';
 import '../art/app_icon.dart';
 import '../art/lucide.g.dart';
@@ -38,7 +39,7 @@ import '../l10n/words.dart';
 import 'boned.dart';
 import 'circles/circle_face.dart';
 import 'circles/new_circle.dart' show CircleHuePicker, askCircleWords;
-import 'common.dart' show Choice, showChoices;
+import 'common.dart' show Choice, UnreadBadge, showChoices;
 import 'dialup/dialup.dart';
 import 'nav_bar.dart';
 import 'profile_bubble.dart';
@@ -87,7 +88,7 @@ class NavRail extends StatelessWidget {
   /// to a file folder under the friends icon in the navigation rail instead of in the sidebar, also move the + button to
   /// the very bottom of the list of items in the navigation rail"), and the wallet under them (Matt, 2026-12-10: "add a
   /// wallet icon in the sidebar to open the wallet"; lib/ui/wallet/wallet_home.dart).
-  static const scrolled = {'new', 'contacts', 'files', 'wallet', 'plugins'};
+  static const scrolled = {'new', 'contacts', 'files', 'wallet', 'shop', 'plugins'};
 
   /// The order the person put the circles and workspaces in, and their folders (lib/ui/rail_order.dart): each is taken
   /// and moved by a held finger or the mouse, and dropped onto another to make a folder of the two. Where it is null,
@@ -115,7 +116,7 @@ class NavRail extends StatelessWidget {
   /// The ring at its head: Home, the conversations.
   final NavItem home;
 
-  /// The app's own rings: Contacts, My files, Wallet, Plugins and New under the circles ([scrolled]), the rest at its foot (unless
+  /// The app's own rings: Contacts, My files, Wallet, Shop, Plugins and New under the circles ([scrolled]), the rest at its foot (unless
   /// [foot] is false).
   final List<NavItem> items;
 
@@ -288,18 +289,69 @@ class NavRail extends StatelessWidget {
     return out;
   }
 
-  /// New stays last and includes both creating and joining circles.
+  /// Share the shell's platform and account checks, counts and routes.
+  /// Shop and New remain one press away.
   List<Widget> _places(BuildContext context) {
     final t = context.tokens;
-    final mine = [for (final item in items) if (scrolled.contains(item.id)) item];
-    Widget ring(NavItem item) => NavRing(key: ValueKey('rail-${item.id}'), item: item, shown: item.id == active, onPressed: () => onSelect(item.id));
-    final plus = mine.where((i) => i.id == 'new').firstOrNull;
-    final places = [for (final item in mine) if (item.id != 'new') item, ?plus];
+    final tools = [for (final item in items) if (scrolled.contains(item.id) && item.id != 'new' && item.id != 'shop') item];
+    final shop = items.where((item) => item.id == 'shop').firstOrNull;
+    final plus = items.where((item) => item.id == 'new').firstOrNull;
+    if (tools.isEmpty && plus == null && shop == null) return const [];
     return [
-      if (t.graphite && places.isNotEmpty && (circles.isNotEmpty || workspaces.isNotEmpty))
+      if (t.graphite && (circles.isNotEmpty || workspaces.isNotEmpty))
         Center(child: Container(width: t.len('app-rail-ring') * 0.6, height: t.len('app-line'), margin: EdgeInsets.symmetric(vertical: t.space(2)), color: t.color('app-rule'))),
-      for (final (i, item) in places.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : t.space(2)), child: Center(child: ring(item))),
+      if (shop != null) Center(child: NavRing(key: const ValueKey('rail-shop'), item: shop, shown: active == shop.id, onPressed: () => onSelect(shop.id))),
+      if (tools.isNotEmpty) Padding(padding: EdgeInsets.only(top: shop == null ? 0 : t.space(2)), child: Center(child: _flyout(context, tools))),
+      if (plus != null)
+        Padding(
+          padding: EdgeInsets.only(top: tools.isEmpty && shop == null ? 0 : t.space(2)),
+          child: Center(child: NavRing(key: const ValueKey('rail-new'), item: plus, shown: active == plus.id, onPressed: () => onSelect(plus.id))),
+        ),
     ];
+  }
+
+  Widget _flyout(BuildContext context, List<NavItem> tools) {
+    final t = context.tokens;
+    final more = NavItem(id: 'more', icon: Lucide.layoutGrid, label: 'More'.t, count: tools.fold<int>(0, (n, item) => n + item.count));
+    final viewport = MediaQuery.sizeOf(context);
+    final touch = t.touchLayout || viewport.shortestSide < 600;
+    final slide = Tween<Offset>(begin: const Offset(-0.06, 0), end: Offset.zero);
+    return GlacierMenu(
+      placement: Placement.inlineEnd,
+      ariaLabel: more.label,
+      style: GlacierMenuStyle(
+        minWidth: t.lenOf('12rem'),
+        maxHeight: viewport.height - MediaQuery.paddingOf(context).vertical - 16,
+        maxWidth: t.lenOf('15rem'),
+        item: GlacierMenuItemStyle(
+          minHeight: touch ? 48 : 40,
+          textStyle: pageText(t, t.fontSize('sm'), weight: 'medium'),
+          hoverColor: t.color('app-paper-3'),
+        ),
+      ),
+      trigger: (_, trigger) => NavRing(
+        key: const ValueKey('rail-more'),
+        item: more,
+        shown: trigger.isOpen || tools.any((item) => item.id == active),
+        onPressed: trigger.toggle,
+      ),
+      children: [
+        for (final item in tools)
+          Builder(builder: (panel) => SlideTransition(
+            position: slide.animate(GlacierAnchoredLayer.opacityOf(panel)),
+            textDirection: Directionality.of(panel),
+            child: GlacierMenuItem(
+              key: ValueKey('rail-${item.id}'),
+              icon: AppIcon(item.icon, size: 18),
+              shortcut: item.count > 0
+                  ? UnreadBadge(count: item.count, color: t.color('app-accent'), ink: t.color('app-on-accent'), compact: true)
+                  : item.id == active ? const AppIcon(Lucide.check, size: 16) : null,
+              onSelect: () => onSelect(item.id),
+              child: Tr(item.label),
+            ),
+          )),
+      ],
+    );
   }
 
   @override

@@ -2,33 +2,22 @@ import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
 import 'boned.dart';
+import 'common.dart' show PopoverBody, showPanel;
 import 'skeleton.dart' show SkeletonPicture;
 import '../analytics/analytics.dart';
 import '../app_state.dart';
 import '../kit/settings_type.dart';
 import '../stickers.dart';
-import '../kit/semantic_colors.dart';
 
 /// Shows the available packs and returns the tapped sticker's asset, or null on dismissal.
 ///
 /// [encrypted]: the conversation is an encrypted one. A sticker goes as a picture message, which is not sealed, and
 /// the sheet says so before one is sent.
 Future<String?> pickSticker(BuildContext context, {bool encrypted = false}) {
-  return Navigator.of(context).push<String>(PageRouteBuilder<String>(
-    opaque: false,
-    barrierDismissible: true,
-    barrierColor: context.tokens.sheetScrim,
-    transitionDuration: const Duration(milliseconds: 220),
-    reverseTransitionDuration: const Duration(milliseconds: 180),
-    pageBuilder: (context, _, _) => StickerSheet(encrypted: encrypted),
-    transitionsBuilder: (context, a, _, child) => SlideTransition(
-      position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-      child: child,
-    ),
-  ));
+  return showPanel<String>(context, (_) => StickerSheet(encrypted: encrypted), popover: true, localOnTouch: true);
 }
 
-/// The stickers as a sheet from the foot of the screen: a tab for each pack over the pack chosen.
+/// A tab for each sticker pack above the selected pack.
 class StickerSheet extends StatefulWidget implements UsagePage {
   const StickerSheet({super.key, this.encrypted = false, this.packs, this.read = stickerPacks});
   final bool encrypted;
@@ -72,11 +61,10 @@ class _StickerSheetState extends State<StickerSheet> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final app = AppState.of(context);
-    final pad = MediaQuery.paddingOf(context);
     final screen = MediaQuery.sizeOf(context);
-    // The packs' lists are being read: as many tabs and stickers as they mostly have, in bones.
+    // Reserve the same grid while the Uplink artwork loads.
     final coming = _packs == null;
-    final packs = _packs ?? [for (var i = 0; i < 5; i++) StickerPack('coming-$i', boneWords(5, i), List.filled(24, ''))];
+    final packs = _packs ?? [StickerPack('coming', '', List.filled(24, ''))];
     Widget art(String asset, {double? side, int? cacheWidth, FilterQuality quality = FilterQuality.medium}) => coming
         ? SizedBox(width: side, height: side, child: const BoneWhole(child: SizedBox.expand()))
         : SizedBox(width: side, height: side, child: Image.asset(asset, frameBuilder: SkeletonPicture.localFrame, cacheWidth: cacheWidth, filterQuality: quality));
@@ -84,20 +72,18 @@ class _StickerSheetState extends State<StickerSheet> {
     final wanted = _pack ?? app.choice('sticker_pack', '');
     final pack = packs.isEmpty ? null : packs.firstWhere((p) => p.id == wanted, orElse: () => packs.first);
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(t.space(3), 0, t.space(3), pad.bottom + t.space(3)),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(t.radius('xl')),
-          child: ColoredBox(
-            color: t.color('app-paper-2'),
-            child: ConstrainedBox(
-              // Wide enough to read on an unfolded phone without being a wall of ghosts.
-              constraints: BoxConstraints(maxWidth: t.lenOf('34rem'), maxHeight: (screen.height * 0.52).clamp(280.0, 460.0)),
-              child: bonedWhile(coming, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                // The packs: each a tab, named, with its first sticker for a face. Up to four share the sheet's width,
-                // so all are in reach on the narrowest screen; more than that and the row slides.
+    return PopoverBody(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(t.radius('xl')),
+        child: ColoredBox(
+          color: t.color('app-paper-2'),
+          child: ConstrainedBox(
+            // Wide enough to read on an unfolded phone without being a wall of ghosts.
+            constraints: BoxConstraints(maxWidth: t.lenOf('34rem'), maxHeight: (screen.height * 0.52).clamp(280.0, 460.0)),
+            child: bonedWhile(coming, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              // The packs: each a tab, named, with its first sticker for a face. Up to four share the sheet's width,
+              // so all are in reach on the narrowest screen; more than that and the row slides.
+              if (packs.length > 1)
                 Padding(
                   padding: EdgeInsetsDirectional.fromSTEB(t.space(3), t.space(3), t.space(3), t.space(1)),
                   child: LayoutBuilder(builder: (context, box) {
@@ -162,40 +148,41 @@ class _StickerSheetState extends State<StickerSheet> {
                       ),
                     );
                   }),
+                )
+              else
+                SizedBox(height: t.space(3)),
+              if (widget.encrypted)
+                Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(t.space(4), t.space(1), t.space(4), 0),
+                  child: Text('Stickers go as picture messages, which aren\'t encrypted.', style: pageText(t, t.fontSize('xs'), color: t.color('app-ink-3'))),
                 ),
-                if (widget.encrypted)
-                  Padding(
-                    padding: EdgeInsetsDirectional.fromSTEB(t.space(4), t.space(1), t.space(4), 0),
-                    child: Text('Stickers go as picture messages, which aren\'t encrypted.', style: pageText(t, t.fontSize('xs'), color: t.color('app-ink-3'))),
-                  ),
-                Expanded(
-                  child: pack == null
-                      ? Center(child: Text('No stickers in this copy of the app.', style: pageText(t, t.fontSize('sm'), color: t.color('app-ink-3'))))
-                      : GridView.builder(
-                          key: ValueKey(pack.id),
-                          padding: EdgeInsetsDirectional.fromSTEB(t.space(3), t.space(2), t.space(3), t.space(3)),
-                          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: t.lenOf('6rem'), mainAxisSpacing: t.space(1), crossAxisSpacing: t.space(1)),
-                          itemCount: pack.stickers.length,
-                          itemBuilder: (context, i) {
-                            final asset = pack.stickers[i];
-                            return GlacierPressable(
-                              onPressed: () => Navigator.of(context).pop(asset),
-                              semanticLabel: '${pack.name} sticker ${i + 1}',
-                              builder: (context, state) => AnimatedScale(
-                                scale: state.pressed ? 0.9 : 1,
-                                duration: const Duration(milliseconds: 110),
-                                child: Container(
-                                  decoration: BoxDecoration(color: state.pressed ? t.color('app-paper-3') : const Color(0x00000000), borderRadius: BorderRadius.circular(t.radius('md'))),
-                                  padding: EdgeInsets.all(t.lenOf('0.2rem')),
-                                  child: art(asset, cacheWidth: (t.lenOf('6rem') * dpr).round()),
-                                ),
+              Expanded(
+                child: pack == null
+                    ? Center(child: Text('No stickers in this copy of the app.', style: pageText(t, t.fontSize('sm'), color: t.color('app-ink-3'))))
+                    : GridView.builder(
+                        key: ValueKey(pack.id),
+                        padding: EdgeInsetsDirectional.fromSTEB(t.space(3), t.space(2), t.space(3), t.space(3)),
+                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: t.lenOf('6rem'), mainAxisSpacing: t.space(1), crossAxisSpacing: t.space(1)),
+                        itemCount: pack.stickers.length,
+                        itemBuilder: (context, i) {
+                          final asset = pack.stickers[i];
+                          return GlacierPressable(
+                            onPressed: () => Navigator.of(context).pop(asset),
+                            semanticLabel: '${pack.name} sticker ${i + 1}',
+                            builder: (context, state) => AnimatedScale(
+                              scale: state.pressed ? 0.9 : 1,
+                              duration: const Duration(milliseconds: 110),
+                              child: Container(
+                                decoration: BoxDecoration(color: state.pressed ? t.color('app-paper-3') : const Color(0x00000000), borderRadius: BorderRadius.circular(t.radius('md'))),
+                                padding: EdgeInsets.all(t.lenOf('0.2rem')),
+                                child: art(asset, cacheWidth: (t.lenOf('6rem') * dpr).round()),
                               ),
-                            );
-                          },
-                        ),
-                ),
-              ])),
-            ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ])),
           ),
         ),
       ),

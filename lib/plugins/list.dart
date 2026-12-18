@@ -21,7 +21,6 @@ import 'plugin.dart';
 import 'registry.dart';
 import 'tag_store.dart';
 import 'ui.dart';
-import '../kit/semantic_colors.dart';
 
 export 'plugin.dart' show ListPlace;
 export 'ui.dart' show PluginRow;
@@ -141,8 +140,8 @@ class ListPlugins {
   /// Conversations that have just been read, the newest first, before they are drawn.
   void take(Iterable<Conversation> fresh) {
     // A computer can't ask its phone whether it may read its contacts: a name on any conversation from it says so
-    // (MessageFacts.contactsReadable). Until then a plugin from another developer sees nothing here.
-    if (Sms.remote && !MessageFacts.contactsReadable && fresh.any((c) => c.people.any((p) => (p.name ?? '').isNotEmpty))) MessageFacts.contactsReadable = true;
+    // (SmsFacts.contactsReadable). Until then a plugin from another developer sees nothing here.
+    if (Sms.remote && !SmsFacts.contactsReadable && fresh.any((c) => c.people.any((p) => (p.name ?? '').isNotEmpty))) SmsFacts.contactsReadable = true;
     if (!registry.isEmpty) tags.take(fresh);
   }
 
@@ -402,7 +401,7 @@ class ListPlugins {
     return 'Messages';
   }
 
-  ConversationPlace _place(Conversation c) => ConversationPlace(MessageFacts.conversation(c), tags.of(c.id), section: _sorted.at[c.id]?.id);
+  ConversationPlace _place(Conversation c) => ConversationPlace(SmsFacts.conversation(c), tags.of(c.id), section: _sorted.at[c.id]?.id);
 
   /// How [c]'s section draws it, with the host its actions are run with; null where it is drawn as the main list
   /// draws it.
@@ -410,7 +409,7 @@ class ListPlugins {
     final store = _store;
     final s = _sorted.views[section]?[c.id] ?? _sorted.at[c.id];
     if (store == null || s == null) return null;
-    final look = registry.look(s, _judged(c, MessageFacts.conversation(c)), tags.of(c.id), store);
+    final look = registry.look(s, _judged(c, SmsFacts.conversation(c)), tags.of(c.id), store);
     return look == null ? null : (look, _Host(this, s.plugin, context));
   }
 
@@ -689,18 +688,7 @@ class _Host implements PluginHost {
   @override
   void present(WidgetBuilder page) {
     if (!context.mounted) return;
-    Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
-      opaque: false,
-      barrierDismissible: false,
-      barrierColor: context.tokens.sheetScrim,
-      transitionDuration: const Duration(milliseconds: 220),
-      reverseTransitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (context, _, _) => page(context),
-      transitionsBuilder: (context, a, _, child) => SlideTransition(
-        position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-        child: child,
-      ),
-    ));
+    showPanel<void>(context, page, dismissible: false);
   }
 
   @override
