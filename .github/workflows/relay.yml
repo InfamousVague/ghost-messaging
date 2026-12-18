@@ -34,6 +34,11 @@ on:
       - 'relay/**'
       - '.github/workflows/relay.yml'
   workflow_dispatch:
+    inputs:
+      images_only:
+        description: Repackage the published relay archives without replacing them
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -160,7 +165,7 @@ jobs:
   release:
     name: Release
     needs: [check, program]
-    if: needs.check.outputs.publish == 'true'
+    if: needs.check.outputs.publish == 'true' && !inputs.images_only
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -224,6 +229,15 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: program-${{ matrix.arch }}
+        if: ${{ !inputs.images_only }}
+      - name: Download the published program and checksum
+        if: inputs.images_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          gh release download "relay-$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "ghost-relay-$VERSION-linux-$ARCH.tar.gz*"
       # Package the exact executable already tested on this architecture. Take
       # runtime files, ownership, user and entrypoint from the normal Dockerfile.
       - name: Use the smoke-tested program
@@ -236,12 +250,15 @@ jobs:
           mkdir -p relay/out/data
           tar -xzf "$name.tar.gz" -C relay/out --strip-components=1 "$name/ghost-relay"
           test -x relay/out/ghost-relay
-          grep -qx 'FROM scratch' relay/Dockerfile
+          # Replace only the compiler stage. Keep the real runtime's base
+          # image, certificates, user, data ownership and entrypoint.
           {
-            grep -E '^FROM dart:[^ ]+ AS build$' relay/Dockerfile
+            echo 'FROM scratch AS build'
             echo 'COPY out /out'
-            sed -n '/^FROM scratch$/,$p' relay/Dockerfile
+            awk '/^FROM / { stages++ } stages >= 2 { print } END { if (stages < 2) exit 1 }' relay/Dockerfile
           } > relay/Dockerfile.ci
+          grep -q '^COPY --from=build /out/ghost-relay ' relay/Dockerfile.ci
+          grep -q '^ENTRYPOINT ' relay/Dockerfile.ci
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
