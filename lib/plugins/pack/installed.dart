@@ -15,6 +15,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 import '../../app_state.dart';
+import '../../market/team_uplink.dart';
 import '../../desktop/store.dart' show DeskStore;
 import '../../sms.dart';
 import '../plugin.dart';
@@ -149,8 +150,9 @@ class PackNotice {
 class InstalledPlugins extends ChangeNotifier {
   /// Nothing is read or written here: [load] reads the folder, and a test puts its own here (a temp [root], its own
   /// [reviewKeys]) without touching the installed app's.
-  InstalledPlugins({Directory? root, PluginRegistry? registry, List<String>? reviewKeys, bool? storeAllowed, bool? devAllowed, HttpClient Function()? http, Future<bool> Function(String url)? openLink, DateTime Function()? now})
-      : _root = root,
+  InstalledPlugins({Directory? root, TeamRoster? team, PluginRegistry? registry, List<String>? reviewKeys, bool? storeAllowed, bool? devAllowed, HttpClient Function()? http, Future<bool> Function(String url)? openLink, DateTime Function()? now})
+      : team = team ?? TeamRoster(),
+        _root = root,
         _registry = registry,
         _reviewKeys = reviewKeys,
         _storeAllowed = storeAllowed,
@@ -191,6 +193,10 @@ class InstalledPlugins extends ChangeNotifier {
 
   /// The review keys whose approvals install: the ones given (a test's), else this build's.
   List<String> get reviewKeys => _reviewKeys ?? marketReviewKeys;
+
+  // Keep P-256 encryption recipients for abuse reports separate from wallets.
+  final TeamRoster team;
+  List<String> get trustedReviewers => [...reviewKeys, ...team.admins];
 
   /// Pinned keys retired by a verified PackRetirement.
   Set<String> get retiredKeys => {for (final k in _retired.keys) if (reviewKeys.contains(k)) k};
@@ -477,7 +483,8 @@ class InstalledPlugins extends ChangeNotifier {
   /// other fails at once, as verifyRevocation would have it), each once however often it is sent, and never one that
   /// failed before.
   Future<(List<PackRevocation>, List<PackRetirement>)> _check(List<Object?> revs, List<Object?> rets) async {
-    final keys = reviewKeys;
+    if (revs.any((r) => r is Map && r['v'] == 2)) await team.refresh();
+    final keys = trustedReviewers;
     final seen = <String>{};
     final fresh = <PackRevocation>[], retirements = <PackRetirement>[];
     final freshMarks = <String>[], retirementMarks = <String>[];
@@ -601,7 +608,8 @@ class InstalledPlugins extends ChangeNotifier {
     }
     // Every copy still standing after checks 1 to 5 has its approval checked, all at once.
     final asked = [for (final (_, copies) in packs) for (final c in copies) if (c.problem == null) c];
-    final held = await _approvalsHold([for (final c in asked) (c.approval!, c.id, c.version, c.sha256!)], reviewKeys, retiredKeys);
+    if (asked.any((c) => c.approval!.v == 2)) await team.refresh();
+    final held = await _approvalsHold([for (final c in asked) (c.approval!, c.id, c.version, c.sha256!)], trustedReviewers, retiredKeys);
     for (var i = 0; i < asked.length; i++) {
       final (signed, trusted) = held[i];
       final c = asked[i];
@@ -668,6 +676,7 @@ class InstalledPlugins extends ChangeNotifier {
     final parse = c.parse = parsePack(bytes, appVersion: appVersion);
     final errors = parse.errors.toList();
     if (errors.isNotEmpty) return c..problem = errors.every((e) => e.code == 'needs_newer_app') ? 'needs_newer_app' : 'invalid';
+    if (parse.pack!.effects != null && c.listing['effectConsent'] != sha256) return c..problem = 'invalid';
     if (parse.pack!.icon == null || !_sameBytes(parse.canonical!, bytes)) return c..problem = 'invalid';
     return c;
   }
@@ -748,7 +757,7 @@ class InstalledPlugins extends ChangeNotifier {
   /// A store pack, and below it one in development, as a plugin: what it throws goes to the registry, its pause to
   /// [_trouble].
   PackPlugin _storePlugin(PluginPack pack, PackApproval? approval, {required bool paused}) =>
-      PackPlugin(pack, source: PluginSource.reviewed, approval: approval, onError: (p, e) => _reg.failed(p, e), onTrouble: _trouble, openLink: _openLink, now: _now, paused: paused);
+      PackPlugin(pack, source: PluginSource.reviewed, approval: approval, onError: (p, e) => _reg.failed(p, e), onTrouble: _trouble, openLink: _openLink, now: _now, paused: paused)..effectsGranted = pack.effects != null;
 
   PackPlugin _devPlugin(PluginPack pack, {required bool paused}) => PackPlugin(pack, source: PluginSource.dev, onError: (p, e) => _reg.failed(p, e), onTrouble: _trouble, openLink: _openLink, now: _now, paused: paused);
 
@@ -792,6 +801,7 @@ class InstalledPlugins extends ChangeNotifier {
     }
     d.running = true;
     final app = _app;
+    plugin.effectsGranted = plugin.pack.effects != null && !d.view(devOn: true).needsConsent;
     if (app != null && d.view(devOn: true).needsConsent) _reg.setOn(plugin, AppStore(app), false);
   }
 
@@ -857,9 +867,9 @@ class InstalledPlugins extends ChangeNotifier {
 
   /// Installs a pack from the Marketplace, or updates the one here: [bytes] must be the very copy [approval] signs, by
   /// a review key this build trusts. [listing] is what the catalog said of it; [on] switches it on.
-  Future<PackOutcome> installReviewed(Uint8List bytes, PackApproval approval, {Map<String, Object?> listing = const {}, bool on = true}) => _serial(() => _installReviewed(bytes, approval, listing: listing, on: on));
+  Future<PackOutcome> installReviewed(Uint8List bytes, PackApproval approval, {Map<String, Object?> listing = const {}, bool on = true, String? approvedEffects}) => _serial(() => _installReviewed(bytes, approval, listing: listing, on: on, approvedEffects: approvedEffects));
 
-  Future<PackOutcome> _installReviewed(Uint8List bytes, PackApproval approval, {required Map<String, Object?> listing, required bool on}) async {
+  Future<PackOutcome> _installReviewed(Uint8List bytes, PackApproval approval, {required Map<String, Object?> listing, required bool on, required String? approvedEffects}) async {
     final app = _app;
     if (app == null) return _notLoaded;
     final here = packHere();
@@ -879,7 +889,8 @@ class InstalledPlugins extends ChangeNotifier {
     if (pack.icon == null) return PackOutcome.failed('invalid', 'It has no icon, which every plugin from the Marketplace has.', issues: parse.issues);
     if (!_sameBytes(parse.canonical!, bytes)) return const PackOutcome.failed('not_canonical', 'This copy isn\'t written as the Marketplace writes a plugin.');
     if (pack.id != approval.plugin || pack.version != approval.version) return const PackOutcome.failed('bad_approval', 'Its review is for another plugin or another version.');
-    final (signed, trusted) = (await _approvalsHold([(approval, pack.id, pack.version, sha256)], reviewKeys, retiredKeys)).single;
+    if (approval.v == 2) await team.refresh(force: true);
+    final (signed, trusted) = (await _approvalsHold([(approval, pack.id, pack.version, sha256)], trustedReviewers, retiredKeys)).single;
     if (!signed) return const PackOutcome.failed('bad_approval', 'Its review doesn\'t check out.');
     if (!trusted) return const PackOutcome.failed('untrusted_key', 'This version of Uplink can\'t check its review. An update may fix it.');
     if (_dev.containsKey(pack.id)) return PackOutcome.failed('id_installed', 'Your development copy of ${pack.name} is loaded. Remove it in Settings › Developer first.');
@@ -894,6 +905,11 @@ class InstalledPlugins extends ChangeNotifier {
     // developer and the newcomer's version came in as an "Update", the old switch on (review, 2026-11-20). That goes
     // through Remove and Add instead, its choices forgotten.
     if (had != null && (had.developer == null || had.developer != pack.developer)) return PackOutcome.failed('developer_changed', '${pack.name} is now by someone else. Remove it first, then add theirs.');
+    final effects = pack.effects;
+    if (effects != null && approvedEffects != sha256 &&
+        !(had?.plugin?.effectsGranted == true && effects.coveredBy(had?.pack?.effects))) {
+      return const PackOutcome.failed('needs_consent', 'Review the requested effects on this device first.');
+    }
     final (packs, phrases) = _running(besides: pack.id);
     if (packs + 1 > PackLimits.packs) return PackOutcome.failed('too_many_packs', 'This $here has ${PackLimits.packs} plugins from other developers already: remove one first.');
     if (phrases + _phrasesOf(pack) > PackLimits.phrasesInAll) return const PackOutcome.failed('too_many_phrases', 'The plugins from other developers here look for as many words as they may already: remove one first.');
@@ -903,7 +919,7 @@ class InstalledPlugins extends ChangeNotifier {
     final listed = listing['listedAt'];
     // The developer too, so a copy that stops parsing here (a later app's stricter rules, a downgrade below its minApp)
     // still says whose it is.
-    final kept = <String, Object?>{'v': 1, 'installedAt': installedAt.millisecondsSinceEpoch, 'listedAt': listed is int ? listed : null, 'name': pack.name, 'tagline': pack.tagline, 'hue': pack.hue, 'symbol': pack.symbol, 'developer': pack.developer};
+    final kept = <String, Object?>{'v': 1, if (effects != null) 'effectConsent': sha256, 'installedAt': installedAt.millisecondsSinceEpoch, 'listedAt': listed is int ? listed : null, 'name': pack.name, 'tagline': pack.tagline, 'hue': pack.hue, 'symbol': pack.symbol, 'developer': pack.developer};
     try {
       _write('$dir/package.ghostplugin', bytes);
       _write('$dir/approval.json', canonicalBytes(approval.toJson()));
@@ -1118,6 +1134,7 @@ class InstalledPlugins extends ChangeNotifier {
     _saveDev(d, bytes);
     if (!keepPause) _setPaused(pack.registryId, null);
     final consent = d.view(devOn: true).needsConsent;
+    plugin.effectsGranted = pack.effects != null && !consent;
     if (consent) {
       _reg.setOn(plugin, AppStore(app), false);
     } else if (on) {
@@ -1267,7 +1284,7 @@ class InstalledPlugins extends ChangeNotifier {
       });
 
   /// The person agreed on D.5's sheet: keep its lines, switch it on.
-  Future<PackOutcome> agreeDev(String packId) => _serial(() async {
+  Future<PackOutcome> agreeDev(String packId, {PluginPack? expected}) => _serial(() async {
         final app = _app;
         if (app == null) return _notLoaded;
         final d = _dev[packId];
@@ -1275,7 +1292,11 @@ class InstalledPlugins extends ChangeNotifier {
         final pack = d.pack;
         final plugin = d.plugin;
         if (pack == null || plugin == null) return const PackOutcome.failed('invalid', 'Its newest copy has problems: fix them and load it again.');
+        if (expected != null && !identical(expected, pack)) {
+          return const PackOutcome.failed('changed', 'The plugin changed. Review it again.');
+        }
         d.agreed = DevPack.consentLines(pack);
+        plugin.effectsGranted = pack.effects != null;
         _saveDev(d, null);
         // Its switch is kept with the person's other choices, so it is on whenever developer mode is.
         _reg.setOn(plugin, AppStore(app), true);
@@ -1442,7 +1463,7 @@ String _cut(String s, int n) {
 
 // Whether each withdrawal (first list) and each retirement (second) verifies, in the order given.
 List<List<bool>> _verifyBatch(List<String> keys, List<Map<String, Object?>> revs, List<Map<String, Object?>> rets) => [
-      [for (final r in revs) verifyRevocation(PackRevocation.fromJson(r), keys: keys)],
+      [for (final r in revs) verifyMarketRevocation(PackRevocation.fromJson(r), keys: keys)],
       [for (final r in rets) verifyRetirement(PackRetirement.fromJson(r))],
     ];
 
@@ -1451,6 +1472,6 @@ List<bool> _signedBatch(List<Map<String, Object?>> approvals, List<List<String>>
       for (var i = 0; i < approvals.length; i++)
         () {
           final a = PackApproval.fromJson(approvals[i]);
-          return verifyApproval(a, plugin: ids[i][0], version: ids[i][1], sha256: ids[i][2], keys: [a.key]);
+          return verifyMarketApproval(a, plugin: ids[i][0], version: ids[i][1], sha256: ids[i][2], keys: [a.key]);
         }(),
     ];

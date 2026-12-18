@@ -68,6 +68,7 @@ import 'mention_field.dart' show mentionStyle;
 import 'profile_card.dart';
 import 'received_file_ui.dart';
 import 'composer_box.dart';
+import 'composer_effects.dart';
 import 'poof.dart';
 import 'sticker_picker.dart' show pickSticker;
 import 'reaction_stickers.dart';
@@ -935,7 +936,7 @@ List<Widget> _linkCards(BuildContext context, InboxMessage message) => linkCards
 /// Matt, 2026-11-17: "add a translate plugin which can automatically translate texts when detected from another
 /// language"): none for the person's own, or one still going.
 MessageFacts? inboxFacts(InboxNetwork network, String chatId, InboxMessage m) {
-  if (m.mine || m.state == 'sending' || m.state == 'failed' || m.text.trim().isEmpty) return null;
+  if (m.mine || m.event || m.state == 'sending' || m.state == 'failed' || m.shownText.trim().isEmpty) return null;
   return MessageFacts(thread: -1, senders: [m.sender], text: m.text, contact: false, outgoing: false, date: m.date, id: '${network.id}:$chatId:${m.id}', network: network.id);
 }
 
@@ -2652,6 +2653,7 @@ class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserve
                       enabled: files && _files.length < 10,
                       onImage: _pasted,
                       child: ComposerNewLine(controller: _text, child: TextSelectGestures(editableKey: _field, child: EditableText(
+                      inputFormatters: ComposerEffects.formatters(context, _field),
                       key: _field,
                       undoController: _undo,
                       selectionControls: GlacierTextSelectionControls(color: t.color('app-accent')),
