@@ -1,5 +1,7 @@
 {
   "@@locale": "vi",
+  "w54ac14c4": "Nhấn vào biểu tượng ngôn ngữ để xem bản gốc.",
+  "w914b891d": "Dịch tin nhắn ngay trong cuộc trò chuyện trên thiết bị của bạn.",
   "w1dda3726": "Hiện AI cục bộ trong Tin nhắn",
   "wb038cf47": "Trò chuyện với mô hình trên máy tính này",
   "we20174c7": "Hỏi mô hình cục bộ",
@@ -3298,7 +3300,7 @@
   "w03fb0b1e": "Theo loại",
   "wce0db272": "Loại tin nhắn nào cũng có thể được cho qua, giữ lại hoặc chặn, bất kể mức nào.",
   "wda5ef636": "Theo mức đã chọn.",
-  "w2e39ff80": "{percent}% những gì {name} cần trên máy tính này",
+  "w508c586b": "{percent}% những gì {name} cần trên thiết bị này",
   "w35783247": "Thử tải xuống lại",
   "waed5ecd1": "Đang tải xuống…",
   "wcfe566ef": "Uplink có thể kết nối các mạng khác dưới dạng plugin. Đây không phải kết nối chính thức của Uplink — mỗi plugin đăng nhập theo cách trang web hoặc ứng dụng của mạng đó làm, và một số mạng hoàn toàn không cho phép ứng dụng khác. Bật một plugin để kết nối.",
@@ -3700,7 +3702,6 @@
   "w0ba290af": "Mạng đã liên kết",
   "w16800569": "Đang theo dõi thay đổi",
   "w1760dff6": "Tin nhắn văn bản",
-  "w1e46b0ad": "Kiểm tra cài đặt",
   "w21804193": "Mở vòng kết nối",
   "w257d087c": "Biểu mẫu",
   "w29bde0d5": "Đang tải",
@@ -3846,5 +3847,7 @@
   "w5932ab5b": "Bộ sưu tập mới",
   "wbcb3d1bd": "Xóa mục",
   "w6116cbf3": "Quyền truy cập một lần",
-  "w75b03839": "Chia sẻ âm thanh Spotify trong cuộc gọi này?"
+  "w75b03839": "Chia sẻ âm thanh Spotify trong cuộc gọi này?",
+  "w0a103641": "Thu gọn phần",
+  "w93ea7606": "Mở rộng phần"
 }

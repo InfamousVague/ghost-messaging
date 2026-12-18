@@ -1,5 +1,7 @@
 {
   "@@locale": "de",
+  "w54ac14c4": "Tippe auf das Sprachsymbol, um das Original zu sehen.",
+  "w914b891d": "Übersetze Nachrichten direkt im Chat auf deinem Gerät.",
   "w1dda3726": "Lokale KI in Nachrichten anzeigen",
   "wb038cf47": "Mit Modellen auf diesem Computer chatten",
   "we20174c7": "Lokales Modell fragen",
@@ -3298,7 +3300,7 @@
   "w03fb0b1e": "Nach Art",
   "wce0db272": "Jede Art von Nachricht lässt sich durchlassen, zurückhalten oder blockieren, egal welche Stufe gilt.",
   "wda5ef636": "Wie die Stufe es vorgibt.",
-  "w2e39ff80": "{percent} % von dem, was {name} auf diesem Computer braucht",
+  "w508c586b": "{percent} % von dem, was {name} auf diesem Gerät braucht",
   "w35783247": "Download erneut versuchen",
   "waed5ecd1": "Wird heruntergeladen…",
   "wcfe566ef": "Uplink kann weitere Netzwerke als Plugins einbinden. Das sind keine offiziellen Uplink-Verbindungen – jedes meldet sich so an wie die Website oder App des jeweiligen Netzwerks, und manche lassen gar keine anderen Apps zu. Schalte eins ein, um es zu verbinden.",
@@ -3700,7 +3702,6 @@
   "w0ba290af": "Verknüpfte Netzwerke",
   "w16800569": "Änderungen werden verfolgt",
   "w1760dff6": "SMS",
-  "w1e46b0ad": "Installation prüfen",
   "w21804193": "Kreis öffnen",
   "w257d087c": "Formulare",
   "w29bde0d5": "Wird abgerufen",
@@ -3846,5 +3847,7 @@
   "w5932ab5b": "Neue Sammlung",
   "wbcb3d1bd": "Eintrag löschen",
   "w6116cbf3": "Einmaliger Zugriff",
-  "w75b03839": "Spotify-Audio in diesem Anruf teilen?"
+  "w75b03839": "Spotify-Audio in diesem Anruf teilen?",
+  "w0a103641": "Abschnitt einklappen",
+  "w93ea7606": "Abschnitt ausklappen"
 }

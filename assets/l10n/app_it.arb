@@ -1,5 +1,7 @@
 {
   "@@locale": "it",
+  "w54ac14c4": "Tocca l’icona della lingua per vedere l’originale.",
+  "w914b891d": "Traduci i messaggi direttamente nella chat sul tuo dispositivo.",
   "w1dda3726": "Mostra IA locale in Messaggi",
   "wb038cf47": "Chatta con i modelli su questo computer",
   "we20174c7": "Chiedi a un modello locale",
@@ -3298,7 +3300,7 @@
   "w03fb0b1e": "Per tipo",
   "wce0db272": "Ogni tipo di messaggio può essere lasciato passare, trattenuto o bloccato, qualunque sia il livello.",
   "wda5ef636": "Secondo il livello.",
-  "w2e39ff80": "{percent}% di ciò che serve a {name} su questo computer",
+  "w508c586b": "{percent}% di ciò che serve a {name} su questo dispositivo",
   "w35783247": "Riprova a scaricare",
   "waed5ecd1": "Download in corso…",
   "wcfe566ef": "Uplink può aggiungere altre reti come plugin. Non sono connessioni ufficiali di Uplink: ognuna accede come fa il sito o l'app di quella rete, e alcune non permettono affatto altre app. Attivane una per collegarla.",
@@ -3700,7 +3702,6 @@
   "w0ba290af": "Reti collegate",
   "w16800569": "Modifiche seguite",
   "w1760dff6": "Messaggi di testo",
-  "w1e46b0ad": "Verifica installazione",
   "w21804193": "Apri cerchia",
   "w257d087c": "Moduli",
   "w29bde0d5": "Download in corso",
@@ -3846,5 +3847,7 @@
   "w5932ab5b": "Nuova raccolta",
   "wbcb3d1bd": "Elimina elemento",
   "w6116cbf3": "Accesso singolo",
-  "w75b03839": "Condividere l’audio di Spotify in questa chiamata?"
+  "w75b03839": "Condividere l’audio di Spotify in questa chiamata?",
+  "w0a103641": "Comprimi sezione",
+  "w93ea7606": "Espandi sezione"
 }
