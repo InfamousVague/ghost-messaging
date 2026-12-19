@@ -301,15 +301,19 @@ func quoteOf(chat string, q *discordgo.Message) *quoteOut {
 	return out
 }
 
-// reactionOut is one person's reaction to a message.
+// Discord supplies totals and whether the signed-in user is among them.
 type reactionOut struct {
 	From  string `json:"from"`
 	Emoji string `json:"emoji"`
+	Count int    `json:"count"`
+	Key   string `json:"key"`
 }
 
 // messageOut is the protocol's `message`: an entry of `history` and what a `message` event carries. TS is in
 // milliseconds.
 type messageOut struct {
+	Edited    bool          `json:"edited,omitempty"`
+	Entities  []entity      `json:"entities,omitempty"`
 	Chat      string        `json:"chat"`
 	Group     bool          `json:"group"`
 	ID        string        `json:"id"`
@@ -419,7 +423,7 @@ func emojiText(e discordgo.Emoji) string {
 
 // messageOf puts a message into the protocol's `message`.
 func messageOf(me, chat string, group bool, m *discordgo.Message) messageOut {
-	out := messageOut{Chat: chat, Group: group, ID: m.ID, Text: messageText(m), Media: mediaOf(chat, m), Cards: cardsOf(m)}
+	out := messageOut{Edited: m.EditedTimestamp != nil, Entities: messageEntities(m), Chat: chat, Group: group, ID: m.ID, Text: messageText(m), Media: mediaOf(chat, m), Cards: cardsOf(m)}
 	if !m.Timestamp.IsZero() {
 		out.TS = m.Timestamp.UnixMilli()
 	} else {
@@ -438,8 +442,12 @@ func messageOf(me, chat string, group bool, m *discordgo.Message) messageOut {
 	}
 	for _, r := range m.Reactions {
 		// Discord says who reacted only as a count, and whether the person themselves is among them.
-		if r != nil && r.Me && r.Emoji != nil && me != "" {
-			out.Reactions = append(out.Reactions, reactionOut{From: me, Emoji: emojiText(*r.Emoji)})
+		if r != nil && r.Count > 0 && r.Emoji != nil {
+			from := ""
+			if r.Me {
+				from = me
+			}
+			out.Reactions = append(out.Reactions, reactionOut{From: from, Emoji: emojiText(*r.Emoji), Count: r.Count, Key: r.Emoji.APIName()})
 		}
 	}
 	return out
@@ -473,4 +481,34 @@ func fields(v any) map[string]any {
 func nonce(now time.Time) string {
 	const discordEpoch = 1420070400000
 	return strconv.FormatInt((now.UnixMilli()-discordEpoch)<<22, 10)
+}
+
+// Render the complete prefix so markdown, emoji, and non-BMP text before
+// each occurrence are measured after conversion. Never infer ids from labels.
+var referenceTag = regexp.MustCompile(`<(@!?|#|@&)([0-9]+)>`)
+
+func messageEntities(m *discordgo.Message) []entity {
+	var out []entity
+	render := func(s string) string { return plainText(markup(m.GuildID, s), m.Mentions) }
+	text := render(m.Content)
+	for _, match := range referenceTag.FindAllStringSubmatchIndex(m.Content, -1) {
+		tag := m.Content[match[0]:match[1]]
+		label := render(tag)
+		if label == tag {
+			continue
+		}
+		prefix := render(m.Content[:match[0]])
+		if !strings.HasPrefix(text, prefix+label) {
+			continue
+		}
+		id := m.Content[match[4]:match[5]]
+		switch m.Content[match[2]:match[3]] {
+		case "#":
+			id = "channel:" + id
+		case "@&":
+			id = "role:" + id
+		}
+		out = append(out, entity{utfLength(prefix), utfLength(label), id})
+	}
+	return out
 }

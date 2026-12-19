@@ -75,11 +75,15 @@ type quote struct {
 
 // request is one line Uplink sends: an op, and whichever of the other fields that op takes.
 type request struct {
-	ID      int64             `json:"id"`
-	Op      string            `json:"op"`
-	Cookies map[string]string `json:"cookies"`
-	Chat    string            `json:"chat"`
-	Before  string            `json:"before"`
+	Entities  []entity          `json:"entities"`
+	Broadcast bool              `json:"broadcast"`
+	Paged     bool              `json:"paged"`
+	Around    string            `json:"around"`
+	ID        int64             `json:"id"`
+	Op        string            `json:"op"`
+	Cookies   map[string]string `json:"cookies"`
+	Chat      string            `json:"chat"`
+	Before    string            `json:"before"`
 	// Optional, beside `before`: that message's time (ms). Taken and not needed: a Slack message's id is its time.
 	BeforeTS int64           `json:"before_ts"`
 	To       string          `json:"to"`
@@ -140,8 +144,13 @@ func (n names) one() string {
 
 // account is one signed-in session: the library's client, its live stream, and who it is.
 type account struct {
-	s   session
-	cli *slack.Client
+	groupLock   sync.Mutex
+	groups      map[string]string
+	groupsUntil time.Time
+	pageLock    sync.Mutex
+	retryPage   map[string]time.Time
+	s           session
+	cli         *slack.Client
 
 	// Set once the stream is opened; guarded by mu.
 	rtm  *slack.RTM
@@ -625,7 +634,7 @@ func status() map[string]any {
 		return map[string]any{"linked": false, "connected": false, "me": "", "name": "", "handle": "", "workspaces": ws}
 	}
 	a := list[0]
-	return map[string]any{"linked": true, "connected": up, "me": a.s.Me, "name": a.s.Name, "handle": a.s.Handle, "workspaces": ws}
+	return map[string]any{"conversation_v2": true, "linked": true, "connected": up, "me": a.s.Me, "name": a.s.Name, "handle": a.s.Handle, "workspaces": ws}
 }
 
 // signIn takes the browser's token and cookies, asks Slack whose they are (which is also the check that it takes
@@ -729,7 +738,7 @@ func unlink(team string) error {
 var chatOps = map[string]bool{
 	"history": true, "send": true, "send_media": true, "read": true, "react": true, "delete": true,
 	"channel_members": true, "join": true, "leave": true, "topic": true, "purpose": true, "edit": true,
-	"thread": true, "pins": true, "pin": true, "typing": true,
+	"thread_read": true, "thread": true, "pins": true, "pin": true, "typing": true,
 }
 
 // do answers one request: status, sign_in and unlink here, the rest by the account of the workspace it is for. A
@@ -878,7 +887,42 @@ func (a *account) channelOf(id string) (string, error) {
 }
 
 // do answers the ops that need a session, each on the Slack channel its chat id names.
-func (a *account) do(ctx context.Context, r request) (any, error) {
+func (a *account) do(ctx context.Context, r request) (result any, failure error) {
+	if r.Op == "mention_roles" {
+		if r.Team == "" || r.Team != a.s.Team {
+			return nil, errors.New("select a workspace")
+		}
+		return a.mentionGroups(ctx)
+	}
+	if r.Op == "send" || r.Op == "send_media" || r.Op == "edit" {
+		for _, e := range r.Entities {
+			if group, ok := strings.CutPrefix(e.User, "role:"); ok {
+				groups, err := a.mentionGroups(ctx)
+				if err != nil || groups[group] == "" {
+					return nil, errors.New("group unavailable")
+				}
+			}
+		}
+	}
+	if r.Op == "history" || r.Op == "thread" {
+		a.pageLock.Lock()
+		until := a.retryPage[r.Op]
+		a.pageLock.Unlock()
+		if time.Now().Before(until) {
+			return nil, errors.New("Slack says there were too many requests. Try again later.")
+		}
+		defer func() {
+			var limited *slack.RateLimitedError
+			if errors.As(failure, &limited) {
+				a.pageLock.Lock()
+				if a.retryPage == nil {
+					a.retryPage = map[string]time.Time{}
+				}
+				a.retryPage[r.Op] = time.Now().Add(max(limited.RetryAfter, time.Second))
+				a.pageLock.Unlock()
+			}
+		}()
+	}
 	var ch string
 	if chatOps[r.Op] {
 		var err error
@@ -890,12 +934,23 @@ func (a *account) do(ctx context.Context, r request) (any, error) {
 	case "chats":
 		return a.chats(ctx)
 	case "history":
-		return a.history(ctx, ch, r.Before)
+		return a.history(ctx, ch, r.Before, r.Paged)
 	case "send":
 		return a.send(ctx, ch, r)
 	case "send_media":
 		return a.sendMedia(ctx, ch, r)
+	case "thread_read":
+		if r.Target == "" || r.Upto == "" {
+			return nil, errors.New("missing thread or message")
+		}
+		return nil, a.cli.MarkThreadContext(ctx, ch, r.Target, r.Upto)
 	case "read":
+		if r.Paged {
+			if r.Upto == "" {
+				return nil, nil
+			}
+			return nil, a.cli.MarkConversationContext(ctx, ch, r.Upto)
+		}
 		return nil, a.read(ctx, ch, r.Upto)
 	case "react":
 		return nil, a.react(ctx, ch, r.Target, r.Emoji, r.Remove)
@@ -934,8 +989,15 @@ func (a *account) do(ctx context.Context, r request) (any, error) {
 		forgetChannels(a.s.Team)
 		return nil, err
 	case "edit":
-		return nil, a.edit(ctx, ch, r.Target, r.Text)
+		text, err := renderText(r.Text, r.Entities)
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.edit(ctx, ch, r.Target, text)
 	case "thread":
+		if r.Paged {
+			return a.threadPage(ctx, ch, r)
+		}
 		return a.thread(ctx, ch, r.Target)
 	case "pins":
 		return a.pins(ctx, ch)
@@ -1589,7 +1651,7 @@ func (a *account) groupOf(ctx context.Context, ch string) bool {
 // history is a page of a chat's messages older than [before] (the newest, with none), oldest first. Slack's history
 // holds a channel's own messages; the replies of the threads under them are asked for beside, and put among them,
 // each quoting the thread's first message.
-func (a *account) history(ctx context.Context, ch, before string) (any, error) {
+func (a *account) history(ctx context.Context, ch, before string, lean ...bool) (any, error) {
 	resp, err := a.cli.GetConversationHistoryContext(ctx, &slack.GetConversationHistoryParameters{ChannelID: ch, Latest: before, Limit: pageSize})
 	if err != nil {
 		return nil, err
@@ -1603,7 +1665,7 @@ func (a *account) history(ctx context.Context, ch, before string) (any, error) {
 		}
 		page = append(page, m.Msg)
 		have[m.Timestamp] = true
-		if m.ReplyCount > 0 && len(parents) < threadsPerPage {
+		if (len(lean) == 0 || !lean[0]) && m.ReplyCount > 0 && len(parents) < threadsPerPage {
 			if _, reply := inThread(m.Msg); !reply {
 				parents = append(parents, m.Timestamp)
 			}
@@ -1704,10 +1766,26 @@ func (a *account) send(ctx context.Context, ch string, r request) (any, error) {
 		return nil, errors.New("nothing to send")
 	}
 	// The words go as written: "<", ">" and "&" are escaped so Slack takes none of them for its own markup.
-	opts := []slack.MsgOption{slack.MsgOptionText(r.Text, true)}
+	text, err := renderText(r.Text, r.Entities)
+	if err != nil {
+		return nil, err
+	}
+	opts := []slack.MsgOption{slack.MsgOptionText(text, false)}
+	if r.Broadcast {
+		if r.Quote == nil || r.Quote.ID == "" {
+			return nil, errors.New("a broadcast needs a thread")
+		}
+		opts = append(opts, slack.MsgOptionBroadcast())
+	}
 	thread := ""
-	if r.Quote != nil && r.Quote.ID != "" {
-		thread = a.threadOf(ctx, ch, r.Quote.ID)
+	if r.Quote != nil {
+		if r.Quote.ID == "" {
+			return nil, errors.New("empty reply target")
+		}
+		thread = r.Quote.ID
+		if !r.Paged {
+			thread = a.threadOf(ctx, ch, thread)
+		}
 		opts = append(opts, slack.MsgOptionTS(thread))
 	}
 	_, ts, err := a.cli.PostMessageContext(ctx, ch, opts...)
@@ -1743,9 +1821,19 @@ func (a *account) sendMedia(ctx context.Context, ch string, r request) (any, err
 		return nil, errors.New("the file is empty or cannot be read")
 	}
 	name := cmp.Or(r.Name, filepath.Base(r.Path))
-	params := slack.UploadFileParameters{Reader: f, FileSize: int(st.Size()), Filename: name, Title: name, Channel: ch, InitialComment: r.Text}
-	if r.Quote != nil && r.Quote.ID != "" {
-		params.ThreadTimestamp = a.threadOf(ctx, ch, r.Quote.ID)
+	comment, err := renderText(r.Text, r.Entities)
+	if err != nil {
+		return nil, err
+	}
+	params := slack.UploadFileParameters{Reader: f, FileSize: int(st.Size()), Filename: name, Title: name, Channel: ch, InitialComment: comment}
+	if r.Quote != nil {
+		if r.Quote.ID == "" {
+			return nil, errors.New("empty reply target")
+		}
+		params.ThreadTimestamp = r.Quote.ID
+		if !r.Paged {
+			params.ThreadTimestamp = a.threadOf(ctx, ch, r.Quote.ID)
+		}
 	}
 	file, err := a.cli.UploadFileContext(ctx, params)
 	if err != nil {
@@ -1951,7 +2039,10 @@ func (a *account) onEvent(ctx context.Context, data any) {
 	case *slack.GroupMarkedEvent:
 		a.onMarked(ev.Channel, ev.Timestamp)
 	case *slack.ThreadMarkedEvent:
-		a.onMarked(ev.Subscription.Channel, ev.Subscription.LastRead)
+		sub := ev.Subscription
+		if sub.Channel != "" && sub.ThreadTimestamp != "" && sub.LastRead != "" {
+			event("receipt", map[string]any{"chat": a.chatOfChannel(sub.Channel), "from": a.s.Me, "thread": sub.ThreadTimestamp, "id": sub.LastRead, "ts": tsMillis(sub.LastRead), "kind": "read"})
+		}
 	case *slack.ChannelJoinedEvent:
 		seen.noteChat(ev.Channel)
 		a.changed(ev.Channel.ID)
@@ -2081,7 +2172,8 @@ func (a *account) onMessage(ctx context.Context, ev *slack.MessageEvent) {
 			return
 		}
 		a.noteMessage(ch, *sub)
-		event("edited", map[string]any{"chat": a.chatOfChannel(ch), "target": sub.Timestamp, "text": text})
+		_, spans := display(sub.Text, a.view().name, a.view().channel)
+		event("edited", map[string]any{"chat": a.chatOfChannel(ch), "target": sub.Timestamp, "text": text, "entities": spans, "mentions": mentions(sub.Text)})
 		return
 	case slack.MsgSubTypeChannelName, slack.MsgSubTypeGroupName, slack.MsgSubTypeChannelTopic, slack.MsgSubTypeGroupTopic,
 		slack.MsgSubTypeChannelPurpose, slack.MsgSubTypeGroupPurpose:
@@ -2128,3 +2220,26 @@ func (a *account) onMarked(ch, ts string) {
 }
 
 // --- the log file ---------------------------------------------------------------------------------------------------
+
+// The user explicitly opened the group picker. An unavailable directory
+// does not affect member mentions or normal conversation loading.
+func (a *account) mentionGroups(ctx context.Context) (map[string]string, error) {
+	a.groupLock.Lock()
+	defer a.groupLock.Unlock()
+	if time.Now().Before(a.groupsUntil) {
+		return a.groups, nil
+	}
+	list, err := a.cli.GetUserGroupsContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups := map[string]string{}
+	for _, g := range list {
+		if g.TeamID == a.s.Team && g.DateDelete == 0 && !g.IsExternal && g.IsUserGroup && g.Handle != "" && strings.HasPrefix(g.ID, "S") {
+			groups[g.ID] = g.Handle
+		}
+	}
+	a.groups = groups
+	a.groupsUntil = time.Now().Add(time.Minute)
+	return groups, nil
+}
