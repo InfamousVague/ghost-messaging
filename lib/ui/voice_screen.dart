@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData, TextCapita
 import 'package:flutter/widgets.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:glacier/glacier.dart';
+import '../kit/context_menu.dart';
 import 'slider_track.dart';
 import 'interaction_motion.dart';
 
@@ -32,6 +33,7 @@ import 'circles/blend_ui.dart' show CircleTagChip, shownTag;
 import 'common.dart';
 import 'call_float.dart';
 import 'call_layouts.dart';
+import 'whispers.dart';
 import 'call_mini.dart' show MiniWords, toggleCallMini;
 import '../desktop/mini_window.dart' show CallMini;
 import 'connecting_banner.dart';
@@ -263,7 +265,7 @@ class CallPanel extends StatelessWidget {
         // everyone, read from the roster and the room and not from what their app says of itself; `mine` this
         // device's own of them (Mute for me). Either way they are not heard here, so they are drawn muted.
         final people = <({String id, String name, bool guest, bool muted, bool all, bool mine, MediaStream? video, bool me, bool screen})>[
-          (id: 'me', name: 'You', guest: false, muted: session.muted || session.deafened, all: room?.mutedForAll(room.me) ?? false, mine: false, video: media?.localScreen.value ?? media?.localVideo.value, me: true, screen: media?.localScreen.value != null),
+          (id: 'me', name: 'You', guest: false, muted: session.roomMicOff, all: room?.mutedForAll(room.me) ?? false, mine: false, video: media?.localScreen.value ?? media?.localVideo.value, me: true, screen: media?.localScreen.value != null),
           for (final m in session.members.values)
             (id: m.id, name: v.nameOf(m.id), guest: m.guest, muted: m.muted || v.silenced(m.id) || (room != null && !room.heard(m.id)), all: room?.mutedForAll(m.id) ?? false, mine: v.silenced(m.id), video: m.video ? media?.remote.value[m.id] : null, me: false, screen: m.screen),
         ];
@@ -303,20 +305,24 @@ class CallPanel extends StatelessWidget {
                   // Press and hold (or press with the other button) for what can be done about them here.
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
+                    onTap: () => showPerson(context, session, p.id, p.name),
                     onLongPress: () => showPerson(context, session, p.id, p.name),
                     onSecondaryTap: () => showPerson(context, session, p.id, p.name),
                     child: Padding(
                     padding: EdgeInsetsDirectional.fromSTEB(t.space(4), t.space(2), t.space(2), t.space(2)),
                     child: Row(children: [
                       // A little larger on a computer (Matt, 2026-11-15: "make the voice chat avatars a little larger on desktop").
-                      LinkBadge(
-                        id: p.id,
-                        size: Sms.computer ? 52 : 40,
-                        child: ValueListenableBuilder<Map<String, double>>(
-                          valueListenable: levels,
-                          builder: (context, loud, _) => callFace(context, session.channel, p.id, name: p.me ? (session.name.isEmpty ? 'You' : session.name) : p.name, username: session.members[p.id]?.username, level: loud[p.id] ?? 0, muted: p.muted, size: Sms.computer ? 52 : 40),
-                        ),
-                      ),
+                      Builder(builder: (_) {
+                        final face = LinkBadge(
+                          id: p.id,
+                          size: Sms.computer ? 52 : 40,
+                          child: ValueListenableBuilder<Map<String, double>>(
+                            valueListenable: levels,
+                            builder: (context, loud, _) => callFace(context, session.channel, p.id, name: p.me ? (session.name.isEmpty ? 'You' : session.name) : p.name, username: session.members[p.id]?.username, level: loud[p.id] ?? 0, muted: p.muted, size: Sms.computer ? 52 : 40),
+                          ),
+                        );
+                        return p.me ? face : WhisperTarget(whispers: session.whispers, id: p.id, name: p.name, child: face);
+                      }),
                       SizedBox(width: t.space(3)),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -393,7 +399,7 @@ class CallVideos extends StatelessWidget {
       builder: (context, _) {
         final mine = media?.localScreen.value ?? media?.localVideo.value;
         final all = <({String id, String name, MediaStream stream, bool muted, bool me, bool screen})>[
-          if (mine != null) (id: 'me', name: 'You', stream: mine, muted: session.muted || session.deafened, me: true, screen: media?.localScreen.value != null),
+          if (mine != null) (id: 'me', name: 'You', stream: mine, muted: session.roomMicOff, me: true, screen: media?.localScreen.value != null),
           for (final m in session.members.values)
             if (m.video && media?.remote.value[m.id] != null) (id: m.id, name: m.guest ? '${v.nameOf(m.id)} (guest)' : v.nameOf(m.id), stream: media!.remote.value[m.id]!, muted: m.muted, me: false, screen: m.screen),
         ];
@@ -457,7 +463,7 @@ class CallDock extends StatelessWidget {
             height: ring,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: danger ? red.withValues(alpha: state.pressed ? 0.8 : 1) : (on ? t.color('app-ink') : t.color(state.pressed ? 'app-paper-3' : 'glacier-bg')),
+              color: danger ? red.withValues(alpha: state.buttonOpacity()) : (on ? t.color('app-ink') : t.color(state.pressed || state.hovered ? 'app-paper-3' : 'glacier-bg')),
               border: danger || on ? null : Border.all(color: t.color('glacier-border-subtle'), width: t.len('glacier-hairline')),
             ),
             alignment: Alignment.center,
@@ -469,7 +475,7 @@ class CallDock extends StatelessWidget {
       // The pictures too: Pop out comes with the first and goes with the last.
       listenable: Listenable.merge([session, ?media?.remote, ?media?.localVideo, ?media?.localScreen]),
       builder: (context, _) {
-        final micOff = session.muted || session.deafened;
+        final micOff = session.roomMicOff;
         final micLabel = session.deafened ? 'Mic off while deafened'.t : session.muted ? 'Unmute' : 'Mute';
         final controls = ClipRRect(
           borderRadius: radius,
@@ -484,7 +490,7 @@ class CallDock extends StatelessWidget {
                 // icon and the deafen icon make them pill shaped with a little chevron facing up that opens a popover to
                 // select input and output devices respectively").
                 DevicePill(
-                  icon: micOff ? LucideMore.micOff : Lucide.mic,
+                  icon: session.whispers.blocked ? Lucide.lock : micOff ? LucideMore.micOff : Lucide.mic,
                   label: micLabel,
                   on: micOff,
                   onPress: session.deafened ? null : () => session.locked ? sayMicLocked(context, session) : session.setMuted(!session.muted),
@@ -677,7 +683,7 @@ class _TileToolsState extends State<TileTools> {
                   builder: (context, state) => Container(
                     width: 30,
                     height: 30,
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: t.color(state.pressed ? 'app-paper-3' : 'glacier-bg').withValues(alpha: 0.9)),
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: t.color(state.pressed || state.hovered ? 'app-paper-3' : 'glacier-bg').withValues(alpha: 0.9)),
                     alignment: Alignment.center,
                     child: AppIcon(x.icon, size: 16, wash: false, color: t.color('app-ink')),
                   ),
@@ -1084,7 +1090,7 @@ class RingCard extends StatelessWidget {
                         semanticLabel: r.call != null ? 'Answer' : 'Join',
                         builder: (context, state) => Container(
                           padding: EdgeInsets.symmetric(horizontal: t.space(4), vertical: t.space(2)),
-                          decoration: BoxDecoration(color: t.online, borderRadius: BorderRadius.circular(t.radius('full'))),
+                          decoration: BoxDecoration(color: t.online.withValues(alpha: state.buttonOpacity()), borderRadius: BorderRadius.circular(t.radius('full'))),
                           key: const ValueKey('ring-answer'),
                           child: Text(r.call != null ? 'Answer' : 'Join', style: pageText(t, t.fontSize('sm'), weight: 'bold', color: const Color(0xFFFFFFFF))),
                         ),
@@ -1148,7 +1154,7 @@ class VoiceRow extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: t.space(2), vertical: t.lenOf('0.1875rem')),
         child: Container(
           decoration: BoxDecoration(
-            color: t.color(state.pressed ? 'app-paper-3' : 'app-paper-2'),
+            color: t.color(state.pressed || state.hovered ? 'app-paper-3' : 'app-paper-2'),
             borderRadius: BorderRadius.circular(t.lenOf('1rem')),
             border: Border.all(color: here ? green : const Color(0x00000000), width: 2),
           ),
@@ -1296,7 +1302,7 @@ class _CallBannerState extends State<CallBanner> with SingleTickerProviderStateM
     final v = Voice.instance;
     return ListenableBuilder(
       // The call's floating picture stands in for the bar while it is up (GMFB-64, lib/ui/call_float.dart).
-      listenable: Listenable.merge([v, CallFloat.instance]),
+      listenable: Listenable.merge([v.shape, CallFloat.instance]),
       builder: (context, _) {
         final s = v.session;
         if (s == null || CallFloat.instance.shown) return const SizedBox.shrink();
@@ -1341,7 +1347,7 @@ class _CallBannerState extends State<CallBanner> with SingleTickerProviderStateM
                     builder: (context, state) => GlacierFocusRing(
                       visible: state.focused,
                       child: Opacity(
-                        opacity: state.pressed ? 0.7 : 1,
+                        opacity: state.buttonOpacity(.7),
                         child: Row(children: [
                           // Painted by itself: the bars' beat does not have the island painted again.
                           RepaintBoundary(child: _CallBars(beat: _beat, color: green)),
@@ -1368,7 +1374,7 @@ class _CallBannerState extends State<CallBanner> with SingleTickerProviderStateM
                   builder: (context, state) => Container(
                     width: 32,
                     height: 32,
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: red.withValues(alpha: state.pressed ? 0.8 : 1)),
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: red.withValues(alpha: state.buttonOpacity())),
                     alignment: Alignment.center,
                     child: const AppIcon(LucideMore.phoneOff, size: 15, wash: false, color: Color(0xFFFFFFFF)),
                   ),
@@ -1385,7 +1391,7 @@ class _CallBannerState extends State<CallBanner> with SingleTickerProviderStateM
                   child: Container(
                     padding: EdgeInsetsDirectional.fromSTEB(t.space(4), t.space(1) + 2, t.space(1) + 2, t.space(1) + 2),
                     decoration: BoxDecoration(
-                      color: Color.alphaBlend(green.withValues(alpha: state.pressed ? 0.24 : 0.16), t.colorOf('color-mix(in srgb, var(--glacier-bg) 88%, transparent)')),
+                      color: Color.alphaBlend(green.withValues(alpha: state.pressed ? 0.24 : state.hovered ? .20 : 0.16), t.colorOf('color-mix(in srgb, var(--glacier-bg) 88%, transparent)')),
                       borderRadius: radius,
                       border: Border.all(color: green.withValues(alpha: 0.5), width: 1.5),
                     ),
@@ -1420,7 +1426,7 @@ class _CallBannerState extends State<CallBanner> with SingleTickerProviderStateM
                         builder: (context, state) => Container(
                           width: 36,
                           height: 36,
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: red.withValues(alpha: state.pressed ? 0.8 : 1)),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: red.withValues(alpha: state.buttonOpacity())),
                           alignment: Alignment.center,
                           child: const AppIcon(LucideMore.phoneOff, size: 16, wash: false, color: Color(0xFFFFFFFF)),
                         ),
@@ -1565,6 +1571,16 @@ class _PersonSheet extends StatelessWidget implements UsagePage {
                           ),
                         ]),
                         SizedBox(height: t.space(3)),
+                        if (!me && !gone)
+                          SettingRow(
+                            icon: const AppIcon(Lucide.lock, size: 18),
+                            label: session.whispers.target == id && session.whispers.handsFree ? 'Stop whispering' : 'Whisper',
+                            hint: const Text('Tap to start or stop, or hold their avatar. Wait for the private mic cue.'),
+                            onPress: () {
+                              Navigator.of(context).pop();
+                              session.whispers.toggle(id);
+                            },
+                          ),
                         // Their picture kept large on this device until unpinned (GMFB-27: "can pin it"), while
                         // their camera or screen is on. Nobody else is told.
                         if (CallPin.canPin(session, id) || CallPin.inCall(session) == id)
@@ -1779,6 +1795,14 @@ class _DevicePillState extends State<DevicePill> {
           child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
         );
     final ring = t.len('app-ring');
+    // Each half highlights up to the divider and follows the outside arc.
+    BoxDecoration half(PressState state, {required bool start}) {
+      final radius = Radius.circular(ring / 2);
+      return BoxDecoration(
+        color: state.pressed || (!start && _open) ? ink.withValues(alpha: .16) : state.hovered || state.focused ? ink.withValues(alpha: .09) : null,
+        borderRadius: start ? BorderRadiusDirectional.horizontal(start: radius) : BorderRadiusDirectional.horizontal(end: radius),
+      );
+    }
     return MenuTarget(open: () => _setOpen(true), child: AnimatedContainer(
       duration: UiMotion.of(context).time(150),
       height: ring,
@@ -1795,6 +1819,7 @@ class _DevicePillState extends State<DevicePill> {
           builder: (context, state) => Container(
             width: ring - 7,
             height: ring,
+            decoration: half(state, start: true),
             padding: const EdgeInsetsDirectional.only(start: 6),
             alignment: Alignment.center,
             child: MotionCue(cue: Cue.swap, value: widget.icon, ms: 180, child: AppIcon(widget.icon, size: t.lenOf('1.15rem'), strokeWidth: 1.5, wash: false, color: ink)),
@@ -1806,13 +1831,14 @@ class _DevicePillState extends State<DevicePill> {
           onOpenChange: _setOpen,
           placement: Placement.top,
           ariaLabel: camera ? 'Camera' : (input ? 'Microphone' : 'Speaker'),
-          style: GlacierMenuStyle(minWidth: t.lenOf('15rem'), maxWidth: t.lenOf('20rem')),
+          style: GlacierMenuStyle(item: menuItemStyle(t), minWidth: t.lenOf('12rem'), maxWidth: t.lenOf('18rem')),
           trigger: (context, trigger) => GlacierPressable(
             onPressed: trigger.toggle,
             semanticLabel: camera ? 'Choose a camera' : (input ? 'Choose a microphone' : 'Choose a speaker'),
             builder: (context, state) => Container(
               width: 24,
               height: ring,
+              decoration: half(state, start: false),
               padding: const EdgeInsetsDirectional.only(end: 6),
               alignment: Alignment.center,
               child: AppIcon(Lucide.chevronUp, size: 14, strokeWidth: 2.4, wash: false, color: ink.withValues(alpha: 0.75)),
@@ -1883,7 +1909,7 @@ class SpaceLiveBar extends StatelessWidget {
                     semanticLabel: 'Join voice',
                     builder: (context, state) => Container(
                       padding: EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(1) + 2),
-                      decoration: BoxDecoration(color: fill.withValues(alpha: state.pressed ? 0.85 : 1), borderRadius: radius),
+                      decoration: BoxDecoration(color: fill.withValues(alpha: state.buttonOpacity(.85)), borderRadius: radius),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         AppIcon(LucideMore.headphones, size: 14, wash: false, color: words),
                         SizedBox(width: t.space(1)),

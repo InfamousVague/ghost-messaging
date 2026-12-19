@@ -353,13 +353,14 @@ class LinkCalls implements SmsCalls, CapableCalls {
     if (c['unread'] != true || c['muted'] == true || c['archived'] == true) return;
     if (date <= (_soundedUpTo[thread] ?? _since)) return;
     _soundedUpTo[thread] = date;
-    Sounds.instance.play(UiSound.messageIn);
     // And said by the Mac's own notifications, where the app is not in front (lib/desktop/notices.dart): who wrote,
     // and the conversation's newest line. Until 2026-12-07 the sound and the dock's number were all there was.
     try {
-      DeskNotices.instance?.text(Conversation.from(c));
+      final notices = DeskNotices.instance;
+      if (notices == null) return Sounds.instance.play(UiSound.messageIn);
+      notices.text(Conversation.from(c));
     } catch (_) {
-      // A line of the list that can't be read as a conversation: the sound alone, as before.
+      Sounds.instance.play(UiSound.messageIn);
     }
   }
 
@@ -536,6 +537,7 @@ class LinkCalls implements SmsCalls, CapableCalls {
         final c = gm.conversations[gm.convOf(thread)];
         return c == null ? null : gm.row(c);
       case 'messages' when ours:
+        if (a['localOnly'] == true) return const [];
         return gm.messages(thread, limit: (a['limit'] as num?)?.toInt() ?? 50);
       case 'people' when ours:
         final c = gm.conversations[gm.convOf(thread)];
@@ -589,6 +591,8 @@ class LinkCalls implements SmsCalls, CapableCalls {
         return List<dynamic>.of(_conversations ?? const []);
       case 'conversationsPage':
         await _recallList();
+        // Topic discovery must not fetch phone history or start a background refresh.
+        if (a['localOnly'] == true) return {'items': _conversations ?? const [], 'next': null};
         if (!_listWhole) {
           // The first time, with nothing whole kept: the phone is asked for the lot the list asks for, so the list
           // has something to show at once, and all of it is read behind that for the next time.
@@ -613,7 +617,7 @@ class LinkCalls implements SmsCalls, CapableCalls {
         await _recallList();
         // Its line in the list is kept current by what the phone says changed (_readOne).
         final kept = _cached(thread);
-        if (kept != null) return kept;
+        if (kept != null || a['localOnly'] == true) return kept;
         try {
           final c = await link.request('conversation', a);
           if (c is Map) {
@@ -637,6 +641,7 @@ class LinkCalls implements SmsCalls, CapableCalls {
         final limit = (a['limit'] as num?)?.toInt() ?? 300;
         await _recall(thread);
         final had = _messages[thread];
+        if (a['localOnly'] == true) return had?.take(limit).toList() ?? const [];
         if (had == null || (limit > (_got[thread] ?? 0) && !_ended.contains(thread)) || _hold.contains(thread)) {
           // Nothing kept, more asked for than is kept (reading back), or something was done to it from here: the
           // phone is waited for. Away, what is kept stands.

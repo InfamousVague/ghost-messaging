@@ -1,3 +1,6 @@
+import '../chat_map_data.dart';
+import '../vault/host.dart' show vaultPlugin;
+import '../vault/vault_screen.dart' show openVault;
 import '../composer_handoff.dart';
 import '../circles/circles.dart' show Circles, CirclePerm, CircleSystemNote, CircleWelcome, SystemNoteKind, slowModeLabel, slowModeLeft;
 import 'package:flutter/foundation.dart' show listEquals;
@@ -39,6 +42,7 @@ import 'call_float.dart' show CallPageMark;
 import 'boned.dart';
 import 'held_space.dart';
 import 'common.dart';
+import 'followed_topics.dart';
 import 'synced_draft.dart';
 import 'automod_screens.dart';
 import 'connecting_banner.dart';
@@ -58,7 +62,8 @@ import '../reaction_usage.dart';
 import '../reactions.dart' show reactionChoices;
 import 'reaction_stickers.dart' show ReactionChips, ReactionPickRow;
 import 'circles/circle_welcome.dart' show CircleGreetLine, CircleSystemLine, CircleWelcomeCard, greetWords, waveWords, ReadOnlyAdminLine, ReadOnlyFoot;
-import 'circles/new_circle.dart' show circleNameInk, circlePeople;
+import 'circles/new_circle.dart' show circleNameInk, circlePeople, circleMemberActions;
+import 'circles/access_commands.dart';
 import 'circles/members_drawer.dart' show CircleMemberFace, showMembersDrawer;
 import 'circles/circle_paid.dart' show PaidCircleCard;
 import '../wallet/wallet.dart' show Wallet;
@@ -82,7 +87,7 @@ import 'skeleton.dart';
 import 'space_designs/space_design.dart';
 import 'split_handle.dart';
 import 'sms_space_ui.dart';
-import 'recording_ui.dart' show RecordingBanner;
+import 'recording_ui.dart' show RecordingBanner, RecordingStudio;
 import 'space_designs/call_plugins.dart' show CallPlugins;
 import '../voice/recorder.dart' show CallRecorder;
 import 'space_invite.dart';
@@ -95,6 +100,7 @@ import 'flat_line.dart';
 import 'voice_screen.dart';
 import 'jump_to_latest.dart';
 import 'space_chat_files.dart';
+import 'photo_stack.dart';
 import 'sticker_picker.dart';
 import 'voice.dart' show VoiceRecorder, micRefusedWords, voiceProblem;
 import '../files/file_platform.dart';
@@ -132,7 +138,8 @@ import 'tips_ui.dart';
 /// Out of the call it is the chat, with who is here and a way into voice at its top. In the call, a toggle chooses the
 /// people or the chat, with the call's dock over either. The shield opens its roles (RolesScreen).
 class HangoutScreen extends StatefulWidget implements UsagePage {
-  const HangoutScreen({super.key, required this.channel, this.onClose, this.inSidebar = false});
+  const HangoutScreen({super.key, required this.channel, this.onClose, this.inSidebar = false, this.showMessage});
+  final String? showMessage;
   final VoiceChannel channel;
 
   /// Opened in the list's place, under the pill: the chat's composer and the call's dock leave it room (Matt,
@@ -381,7 +388,7 @@ class _HangoutScreenState extends State<HangoutScreen> with HoldsSpace<HangoutSc
         Widget chatOver(double bottom) => room == null
             ? _NoRoomYet(channel: widget.channel, bottom: bottom)
             : paidCard != null
-                ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [paidCard, Expanded(child: HangoutChat(room: room, bottom: bottom))])
+                ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [paidCard, Expanded(child: HangoutChat(room: room, bottom: bottom, showMessage: widget.showMessage))])
             : room.waitingForKey
                 // The circle's key changed and this device hasn't got the new one yet (GMFB-26): what is written waits.
                 ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -389,9 +396,9 @@ class _HangoutScreenState extends State<HangoutScreen> with HoldsSpace<HangoutSc
                       padding: EdgeInsetsDirectional.fromSTEB(t.space(4), t.space(2), t.space(4), t.space(1)),
                       child: Text(room.channel.blend ? 'Waiting for the blend\'s key. What you write goes once it arrives.' : 'Waiting for the circle\'s new key. What you write goes once it arrives.', style: pageText(t, t.fontSize('sm'), color: t.color('app-ink-3'))),
                     ),
-                    Expanded(child: HangoutChat(room: room, bottom: bottom)),
+                    Expanded(child: HangoutChat(room: room, bottom: bottom, showMessage: widget.showMessage)),
                   ])
-                : HangoutChat(room: room, bottom: bottom);
+                : HangoutChat(room: room, bottom: bottom, showMessage: widget.showMessage);
         // Open to websites (CircleSpace.web): said to everyone in it, over the chat, whoever opened it.
         final said = chatOver(bottom);
         final chat = !(room?.channel ?? widget.channel).webOpen
@@ -475,10 +482,14 @@ class _HangoutScreenState extends State<HangoutScreen> with HoldsSpace<HangoutSc
         // you can still quickly navigate the circle"). The call's page draws the call: its own header, its people and
         // its buttons, with no Chat panel of its own.
         if (wide && !open) {
+          final callPage = SpaceCallPage(key: ValueKey('split-call-${s.channel.room}'), inline: true, chatBelow: true);
+          if ((CallRecorder.supported && CallPlugins.recordingEnabled(s.channel)) || s.recording != null || CallRecorder.instance.finishing) {
+            return RecordingStudio(chat: chatOver(pill), child: callPage);
+          }
           return ColoredBox(
             color: t.color('glacier-bg'),
             child: SpaceSplit(
-              call: SpaceCallPage(key: ValueKey('split-call-${s.channel.room}'), inline: true, chatBelow: true),
+              call: callPage,
               chat: chatOver(pill),
             ),
           );
@@ -594,7 +605,8 @@ class _HangoutStageState extends State<HangoutStage> with HoldsSpace<HangoutStag
 /// with the device's choices; a double click puts it back at two thirds. However short the window, the chat keeps room
 /// for its composer and a few lines.
 class SpaceSplit extends StatefulWidget {
-  const SpaceSplit({super.key, required this.call, required this.chat});
+  const SpaceSplit({super.key, required this.call, required this.chat, this.studio = false});
+  final bool studio;
   final Widget call, chat;
 
   /// The call's share of the pane, as dragged, under this name in the device's choices.
@@ -633,7 +645,8 @@ class _SpaceSplitState extends State<SpaceSplit> {
   /// The call's share as being dragged; null for what is kept (or two thirds).
   double? _share;
 
-  double _kept(AppState? app) => (double.tryParse(app?.choice(SpaceSplit.pref, '') ?? '') ?? SpaceSplit.share).clamp(0.2, 0.9);
+  String get _pref => widget.studio ? 'space_split_studio' : SpaceSplit.pref;
+  double _kept(AppState? app) => (double.tryParse(app?.choice(_pref, '') ?? '') ?? (widget.studio ? .54 : SpaceSplit.share)).clamp(0.2, 0.9);
 
   @override
   Widget build(BuildContext context) {
@@ -664,11 +677,11 @@ class _SpaceSplitState extends State<SpaceSplit> {
             onDrag: (dy) => setState(() => _share = SpaceSplit.callHeight(high, (_share ?? top / high) + dy / high) / high),
             onDone: () {
               final now = _share;
-              if (now != null) app?.set(SpaceSplit.pref, now.toStringAsFixed(3));
+              if (now != null) app?.set(_pref, now.toStringAsFixed(3));
             },
             onReset: () {
               setState(() => _share = null);
-              app?.set(SpaceSplit.pref, '');
+              app?.set(_pref, '');
             },
           ),
         ),
@@ -724,7 +737,7 @@ class _WhoIsTalking extends StatelessWidget {
             Text('Joining…', style: pageText(t, t.fontSize('sm'), weight: 'semibold', color: t.color('app-ink-2'))),
           ])
         else
-          Text('Tap to join', style: pageText(t, t.fontSize('sm'), color: t.color(state.pressed ? 'app-ink-2' : 'app-ink-3'))),
+          Text('Tap to join', style: pageText(t, t.fontSize('sm'), color: t.color(state.pressed || state.hovered ? 'app-ink-2' : 'app-ink-3'))),
       ],
       ),
     );
@@ -752,7 +765,7 @@ class _JoinButton extends StatelessWidget {
       semanticLabel: label,
       builder: (context, state) => Container(
         padding: EdgeInsets.symmetric(horizontal: t.space(4), vertical: t.space(2)),
-        decoration: BoxDecoration(color: fill.withValues(alpha: state.pressed || busy ? 0.85 : 1), borderRadius: BorderRadius.circular(t.radius('full'))),
+        decoration: BoxDecoration(color: fill.withValues(alpha: busy ? 0.85 : state.buttonOpacity(.85)), borderRadius: BorderRadius.circular(t.radius('full'))),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (busy) const SizedBox.square(dimension: 16, child: GhostSpinner(size: 14)) else AppIcon(LucideMore.headphones, size: 16, wash: false, color: words),
           SizedBox(width: t.space(2)),
@@ -766,7 +779,8 @@ class _JoinButton extends StatelessWidget {
 /// A hangout's chat: its messages, newest at the foot, and the composer, which says why where this device may not
 /// write. A message held down offers to delete it where this device may.
 class HangoutChat extends StatefulWidget {
-  const HangoutChat({super.key, required this.room, this.bottom = 0, this.uploads, this.circles});
+  const HangoutChat({super.key, required this.room, this.bottom = 0, this.uploads, this.circles, this.showMessage});
+  final String? showMessage;
   final HangoutRoom room;
 
   /// Room left under the composer (the call's dock).
@@ -891,6 +905,7 @@ class _HangoutChatState extends State<HangoutChat> {
     }
     final root = m.thread == null ? null : room.messages.where((x) => x.id == m.thread).firstOrNull;
     if (root != null) return _openThread(root);
+    ChatRail.revealMessage(_scroll, id);
     setState(() => _shownId = id);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -1029,7 +1044,7 @@ class _HangoutChatState extends State<HangoutChat> {
     AppSeen.front.addListener(_frontChanged);
     _roomChanged(first: true);
     // Opened from a snoozed message's notification (lib/main.dart): that message, once the chat is drawn.
-    final show = Snoozed.instance.takeShow(_snoozeKey);
+    final show = widget.showMessage ?? Snoozed.instance.takeShow(_snoozeKey);
     Snoozed.instance.showRequests.addListener(_revealRequested);
     if (show != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _showMessage(show) : null);
     HangoutChat.threadAsked.addListener(_threadAsked);
@@ -1110,18 +1125,25 @@ class _HangoutChatState extends State<HangoutChat> {
   /// Pressed and held under Dial-Up: what a bubble's press offers ([_Message]), copy, or delete at once with a puff.
   void _menu(HangoutMessage m) {
     HapticFeedback.mediumImpact();
-    showChoices(context, choices: [
-      if (widget.room.mayWrite) Choice('Reply', LucideMore.reply, () => _startReply(m)),
-      if (m.thread == null && widget.room.mayWriteIn(m.id)) Choice('Reply in thread', Lucide.messageSquare, () => _openThread(m, write: true)),
-      if (widget.room.canEdit(m)) Choice('Edit', Lucide.penLine, () => _startEdit(m)),
-      if (m.text.isNotEmpty) Choice('Copy', Lucide.copy, () => Clipboard.setData(ClipboardData(text: m.text))),
-      ...pinChoice(widget.room, m),
-      // Snooze one message (GMFB-36): back pinned at the top of this chat at its time.
-      snoozeMessageChoice(context, chat: _snoozeKey, id: m.id, title: widget.room.channel.name, words: m.text.isEmpty ? m.what : m.text),
-      ...translateChoices(context, spaceFacts(m, mine: m.from == widget.room.me)),
-      // Report (GMFB-40): someone else's message.
-      if (m.from != widget.room.me) Choice('Report', Lucide.flag, () => reportSpaceMessage(context, widget.room, m)),
-      if (widget.room.canDelete(m)) Choice('Delete for everyone', Lucide.trash2, () => setState(() => _poofing.add(m.id)), danger: true),
+    showMessageChoices(context, sections: [
+      [
+        if (widget.room.mayWrite) Choice('Reply', LucideMore.reply, () => _startReply(m)),
+        if (m.thread == null && widget.room.mayWriteIn(m.id)) Choice('Reply in thread', Lucide.messageSquare, () => _openThread(m, write: true)),
+        if (widget.room.canEdit(m)) Choice('Edit', Lucide.penLine, () => _startEdit(m)),
+        if (m.text.isNotEmpty) Choice('Copy', Lucide.copy, () => Clipboard.setData(ClipboardData(text: m.text))),
+      ],
+      [
+        ...pinChoice(widget.room, m),
+        // Snooze one message (GMFB-36): back pinned at the top of this chat at its time.
+        snoozeMessageChoice(context, chat: _snoozeKey, id: m.id, title: widget.room.channel.name, words: m.text.isEmpty ? m.what : m.text),
+        ?followSpaceChoice(context, widget.room.channel, m),
+      ],
+      translateChoices(context, spaceFacts(m, mine: m.from == widget.room.me)),
+      [
+        // Report (GMFB-40): someone else's message.
+        if (m.from != widget.room.me) Choice('Report', Lucide.flag, () => reportSpaceMessage(context, widget.room, m)),
+        if (widget.room.canDelete(m)) Choice('Delete for everyone', Lucide.trash2, () => setState(() => _poofing.add(m.id)), danger: true),
+      ],
     ]);
   }
 
@@ -1178,12 +1200,15 @@ class _HangoutChatState extends State<HangoutChat> {
       controller: _scroll,
       chat: _spot,
       incoming: _incoming(room),
-      inset: const EdgeInsets.only(right: 14, bottom: 12),
+      inset: EdgeInsets.only(right: ChatRail.gutterFor(list.length, context: context, small: 14), bottom: 12),
       child: Transcript(
-      child: ListView.builder(
-        controller: _scroll,
-        reverse: true,
-        padding: const EdgeInsets.symmetric(vertical: 4),
+      child: ChatRail.timeline(
+        controller: _scroll, chat: _spot, lead: going.length,
+        marks: [
+          for (final entry in list)
+            if (entry.m case final m?) ChatMapData.space(m, room.me)
+            else RailMark(at: entry.at, who: '', mine: false, quiet: true),
+        ],
         itemCount: going.length + list.length + 1,
         itemBuilder: (context, at) {
           // The well's own colours (a look may write its chat on another ground than its pages': `.parchment`).
@@ -1196,7 +1221,7 @@ class _HangoutChatState extends State<HangoutChat> {
               padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: SpaceOutgoing(message: o, maxWidth: 280, ground: c.paper, ink: c.ink, rim: Border.all(color: c.shadow), onRetry: () => room.retry(o, _uploads), onDiscard: () => room.discard(o, _uploads)),
+                child: SpaceOutgoing(message: o, maxWidth: PhotoStack.maxAcross(context), ground: c.paper, ink: c.ink, rim: Border.all(color: c.shadow), onRetry: () => room.retry(o, _uploads), onDiscard: () => room.discard(o, _uploads)),
               ),
             );
           }
@@ -1252,7 +1277,7 @@ class _HangoutChatState extends State<HangoutChat> {
                   if (pluginCardOf(m, mine: mine) case final pc?) PluginChatCardView(card: pc.card, plugin: pc.plugin, maxWidth: 320, ground: c.paper, ink: c.ink),
                   if (m.poll != null) PollCard(room: room, message: m, maxWidth: 320),
                   if (m.sticker != null) SpaceSticker(name: m.sticker!, side: 120),
-                  if (m.files.isNotEmpty) SpaceChatFiles(channel: room.channel, message: m, maxWidth: 280, ground: c.paper, ink: c.ink, rim: Border.all(color: c.shadow)),
+                  if (m.files.isNotEmpty) SpaceChatFiles(channel: room.channel, message: m, maxWidth: PhotoStack.maxAcross(context), ground: c.paper, ink: c.ink, rim: Border.all(color: c.shadow)),
                   // An app's cards (lib/ui/message_card_view.dart).
                   ...messageCardsUnder(context, m, maxWidth: 320, ground: c.paper, ink: c.ink),
                 ],
@@ -1371,23 +1396,16 @@ class _HangoutChatState extends State<HangoutChat> {
                   incoming: _incoming(room),
                   // Left of the map's gutter, level with the bubbles' edge: at the list's own edge it stood over the
                   // map's foot and took the presses meant for its lowest lines.
-                  inset: EdgeInsets.only(right: ChatRail.gutter, bottom: t.space(3)),
+                  inset: EdgeInsets.only(right: ChatRail.gutterFor(rows.length, context: context), bottom: t.space(3)),
                   // The chat's map in the gutter at its right (lib/ui/chat_rail.dart).
                   child: ChatRail(
                     controller: _scroll,
                     chat: _spot,
+                    follow: (id) => followSpaceChoice(context, room.channel, room.messages.where((m) => m.id == id).firstOrNull),
                     marks: [
                       for (final row in rows)
                         if (row is HangoutMessage)
-                          RailMark(
-                            id: row.id,
-                            at: row.at,
-                            who: row.from == room.me ? 'me' : row.from,
-                            mine: row.from == room.me,
-                            name: row.from == room.me ? 'You' : (row.name.isEmpty ? Voice.instance.nameOf(row.from) : row.name),
-                            text: row.text,
-                            attachment: row.text.isEmpty ? row.what : '',
-                          )
+                          ChatMapData.space(row, room.me)
                         else if (row is CircleSystemNote)
                           RailMark(at: row.at, who: '', mine: false, quiet: true),
                     ],
@@ -1402,7 +1420,7 @@ class _HangoutChatState extends State<HangoutChat> {
                       _ => null,
                     },
                     reverse: true,
-                    padding: EdgeInsetsDirectional.fromSTEB(t.space(3), t.space(2), ChatRail.gutter, t.space(2)),
+                    padding: ChatRail.listPadding(t, rows.length),
                     chat: _spot,
                     // A message by its id, a note by what it says of whom and when, one still going up by itself.
                     idOf: (i) {
@@ -1659,8 +1677,10 @@ class _DialupPeopleStrip extends StatelessWidget {
       semanticLabel: 'People Here: ${people.length}. ${open ? 'Hide' : 'Show'} who is here',
       builder: (context, state) => ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Container(
+          margin: const EdgeInsets.all(2),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          color: state.hovered || state.pressed ? c.highlight.withValues(alpha: .12) : null,
           child: Row(children: [
             CustomPaint(size: const Size(10, 10), painter: _Triangle(color: c.onChrome, open: open)),
             const SizedBox(width: 8),
@@ -1708,11 +1728,13 @@ class _DialupPeople extends StatelessWidget {
                   onPressed: onPerson == null ? null : () => onPerson!(p),
                   onLongPress: onPerson == null ? null : () => onPerson!(p),
                   semanticLabel: '${p.name}${p.voice ? ', in voice' : ''}',
-                  builder: (context, _) => ExcludeSemantics(
+                  builder: (context, state) => ExcludeSemantics(
                     child: SizedBox(
                       height: 44,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        color: state.hovered || state.pressed ? c.highlight.withValues(alpha: .12) : null,
                         child: Row(children: [
                           SizedBox(
                             width: 18,
@@ -1976,12 +1998,27 @@ class _Message extends StatelessWidget {
   final ValueChanged<String>? onPerson;
 
   /// [child], pressed for [message]'s writer's profile card, with a hand over it on a computer.
-  Widget _toPerson(Widget child) {
+  void _personMenu(BuildContext context) {
+    final circles = Circles.instance;
+    final circle = circles.circleOf(room.channel);
+    if (circle != null && !room.channel.blend) {
+      final who = circles.sameAs(message.from);
+      final person = circlePeople(circle).where((p) => p.id == who).firstOrNull;
+      if (person != null) return circleMemberActions(context, circle, person);
+    }
+    onPerson?.call(message.from);
+  }
+
+  Widget _toPerson(BuildContext context, Widget child) {
     final on = onPerson;
     if (on == null || _assistant) return child;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => on(message.from), onSecondaryTap: () => on(message.from), child: Semantics(button: true, child: child)),
+    final menu = room.channel.circle == null ? null : () => _personMenu(context);
+    return MenuTarget(
+      open: menu, focusable: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => on(message.from), onSecondaryTap: menu == null ? () => on(message.from) : null, onLongPress: menu, child: Semantics(button: true, child: child)),
+      ),
     );
   }
 
@@ -2019,28 +2056,35 @@ class _Message extends StatelessWidget {
     void menu() {
       HapticFeedback.mediumImpact();
       final mineSet = {for (final r in reacted) if (r.mine) r.emoji};
-      showChoices(context, header: room.mayReact ? ReactionPickRow(emojis: ReactionUsage.ordered(AppState.of(context), reactionChoices), mine: mineSet, onPick: (emoji) {
+      showMessageChoices(context, header: room.mayReact ? ReactionPickRow(emojis: ReactionUsage.ordered(AppState.of(context), reactionChoices), mine: mineSet, onPick: (emoji) {
         Navigator.of(context, rootNavigator: true).pop();
         react(emoji);
       }, onMore: () {
         Navigator.of(context, rootNavigator: true).pop();
         more();
-      }) : null, choices: [
-        if (room.mayWrite && onReply != null) Choice('Reply', LucideMore.reply, () => onReply!.call()),
-        // Not in the thread's own view, where the message it hangs from is at the top and the box below is the reply.
-        if (m.thread == null && !inThread && room.mayWriteIn(m.id)) Choice('Reply in thread', Lucide.messageSquare, () => onThread != null ? onThread!() : openThread(context, room, m)),
-        if (room.canEdit(m) && onEdit != null) Choice('Edit', Lucide.penLine, () => onEdit!.call()),
-        if (m.text.isNotEmpty) Choice('Copy', Lucide.copy, () => Clipboard.setData(ClipboardData(text: m.text))),
-        // Beside the reactions, a Stardust tip (GMFB-161).
-        if (_canTip(m)) Choice('Tip stardust', Lucide.sparkles, () => _tip(context, m, name), hint: 'A tip for this message'),
-        if (!inThread) ...pinChoice(room, m),
-        // Snooze one message (GMFB-36): back pinned at the top of this chat at its time.
-        snoozeMessageChoice(context, chat: Snoozed.space(room.channel.room), id: m.id, title: room.channel.name, words: m.text.isEmpty ? m.what : m.text),
-        ...translateChoices(context, spaceFacts(m, mine: mine)),
-        // Report (GMFB-40): someone else's message.
-        if (!mine) Choice('Report', Lucide.flag, () => reportSpaceMessage(context, room, m)),
-        // In a thread's view only where the view deletes it: not the message the thread hangs from.
-        if (room.canDelete(m) && !(inThread && onDelete == null)) Choice('Delete for everyone', Lucide.trash2, () => onDelete?.call(), danger: true),
+      }) : null, sections: [
+        [
+          if (room.mayWrite && onReply != null) Choice('Reply', LucideMore.reply, () => onReply!.call()),
+          // Not in the thread's own view, where the message it hangs from is at the top and the box below is the reply.
+          if (m.thread == null && !inThread && room.mayWriteIn(m.id)) Choice('Reply in thread', Lucide.messageSquare, () => onThread != null ? onThread!() : openThread(context, room, m)),
+          if (room.canEdit(m) && onEdit != null) Choice('Edit', Lucide.penLine, () => onEdit!.call()),
+          if (m.text.isNotEmpty) Choice('Copy', Lucide.copy, () => Clipboard.setData(ClipboardData(text: m.text))),
+        ],
+        [
+          // Beside the reactions, a Stardust tip (GMFB-161).
+          if (_canTip(m)) StardustTipChoice(() => _tip(context, m, name)),
+          if (!inThread) ...pinChoice(room, m),
+          // Snooze one message (GMFB-36): back pinned at the top of this chat at its time.
+          snoozeMessageChoice(context, chat: Snoozed.space(room.channel.room), id: m.id, title: room.channel.name, words: m.text.isEmpty ? m.what : m.text),
+          ?followSpaceChoice(context, room.channel, m),
+        ],
+        translateChoices(context, spaceFacts(m, mine: mine)),
+        [
+          // Report (GMFB-40): someone else's message.
+          if (!mine) Choice('Report', Lucide.flag, () => reportSpaceMessage(context, room, m)),
+          // In a thread's view only where the view deletes it: not the message the thread hangs from.
+          if (room.canDelete(m) && !(inThread && onDelete == null)) Choice('Delete for everyone', Lucide.trash2, () => onDelete?.call(), danger: true),
+        ],
       ]);
     }
 
@@ -2080,7 +2124,7 @@ class _Message extends StatelessWidget {
           channel: room.channel,
           message: m,
           mine: mine,
-          maxWidth: maxWidth,
+          maxWidth: PhotoStack.maxAcross(context),
           ground: mine ? mineBg : theirBubble(t, onBackground: false),
           ink: mine ? mineInk : t.color('app-ink'),
           rim: chatBubbleRim(t, mine, mineBg),
@@ -2120,7 +2164,7 @@ class _Message extends StatelessWidget {
         first: first,
         last: last,
         at: DateTime.fromMillisecondsSinceEpoch(m.at),
-        face: (size) => _assistant ? ClaudeFace(size: size, assistant: _author!) : _toPerson(ChatFace(room: room, id: m.from, name: name, size: size)),
+        face: (size) => _assistant ? ClaudeFace(size: size, assistant: _author!) : _toPerson(context, ChatFace(room: room, id: m.from, name: name, size: size)),
         head: [
           // The name over a run's first bubble in its role's colour (the app's primary colour where the role has none),
           // by their role's colour alone (Matt, 2026-11-18: "Remove the crown icon just use role colors").
@@ -2134,7 +2178,7 @@ class _Message extends StatelessWidget {
                 // On their nameplate where they wear one, as in the members list (Matt, 2026-12-02: "The plate should
                 // also show in spaces chats").
                 Flexible(
-                  child: _toPerson(switch (_assistant ? '' : (room.wornBy(m.from).nameplate)) {
+                  child: _toPerson(context, switch (_assistant ? '' : (room.wornBy(m.from).nameplate)) {
                     final plate when plate.isNotEmpty && nameplateStyle(plate) != null =>
                       FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: NameTag(name, key: ValueKey('space-plate-${m.id}'), id: plate, style: pageText(t, t.fontSize('sm'), weight: 'semibold'))),
                     _ => Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('xs'), weight: 'semibold', color: _assistant ? assistantColor(_author!) : (spaceNameInk(t, room, m.from) ?? t.color('app-accent')))),
@@ -2222,6 +2266,7 @@ extension on _Message {
     final name = mine ? (own.isEmpty ? 'You' : own) : (m.name.isEmpty ? Voice.instance.nameOf(m.from) : m.name);
     return FlatLine(
       name: name,
+      hasPhotos: m.files.any(drawsPicture),
       nameEffect: mine ? Me.instance.cosmetics.name : room.wornBy(m.from).name,
       nameplate: _assistant ? '' : (mine ? Me.instance.cosmetics.nameplate : (room.wornBy(m.from).nameplate)),
       at: DateTime.fromMillisecondsSinceEpoch(m.at),
@@ -2237,6 +2282,7 @@ extension on _Message {
       mentionsMe: mentionsMe,
       onMenu: menu,
       onPerson: onPerson == null || _assistant ? null : () => onPerson!(m.from),
+      onPersonMenu: onPerson == null || _assistant || room.channel.circle == null ? null : () => _personMenu(context),
       reactions: [for (final r in reacted) (emoji: r.emoji, count: r.count, mine: r.mine)],
       reactionsKey: ValueKey('reactions-${m.id}'),
       reactionWho: _whoReacted(reacted),
@@ -2347,8 +2393,12 @@ Widget _membersButton(BuildContext context, HangoutRoom room) {
           key: const ValueKey('space-members'),
           semanticLabel: 'Members'.t,
           onPressed: () => showSpaceMembers(context, room),
-          builder: (_, _) => SizedBox(
+          builder: (_, state) => Container(
             key: const ValueKey('space-members-loading'),
+            decoration: BoxDecoration(
+              color: state.hovered || state.pressed ? t.color('app-paper-3') : null,
+              borderRadius: BorderRadius.circular(8),
+            ),
             width: (narrow ? 12 : 22) + 24 + 2 * stride + 22,
             height: t.touchLayout ? 44 : 36,
             child: Center(child: Boned(
@@ -3419,6 +3469,50 @@ class SpaceComposerState extends State<SpaceComposer> {
   MentionQuery? _closedOn;
 
   bool _typing = false;
+  int _commandIndex = 0;
+  final _commandScroll = ScrollController();
+  bool get _circleInput => _editing == null && widget.room.channel.circle != null && !widget.room.channel.blend;
+  bool get _command => _circleInput && _text.text.startsWith('/') && !_text.text.startsWith('//');
+  String? _lastCommand;
+
+  List<CommandItem> get _commands {
+    final circles = widget.circles ?? Circles.instance;
+    final input = _text.text;
+    return accessCommands(context, circles, circles.circleOf(widget.room.channel), input, (next) {
+      _text.load(next, const []);
+      _focus.requestFocus();
+    }, () { if (mounted && input == _text.text) _text.clear(); });
+  }
+
+  void _pickCommand() {
+    if (_text.value.composing.isValid) return;
+    final items = _commands;
+    if (_commandIndex < items.length) items[_commandIndex].choose();
+  }
+
+  KeyEventResult _commandKey(KeyEvent event) {
+    if (event is! KeyDownEvent || _text.value.composing.isValid) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      _text.clear();
+    } else if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
+      final count = _commands.length;
+      if (count > 0) {
+        setState(() => _commandIndex = (_commandIndex + (key == LogicalKeyboardKey.arrowUp ? -1 : 1)) % count);
+        if (_commandScroll.hasClients) {
+          final p = _commandScroll.position;
+          final top = _commandIndex * AccessSuggestions.extent;
+          final bottom = top + AccessSuggestions.extent - p.viewportDimension;
+          _commandScroll.jumpTo(p.pixels.clamp(bottom, top).clamp(0.0, p.maxScrollExtent));
+        }
+      }
+    } else if (key == LogicalKeyboardKey.tab || key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      _pickCommand();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   void initState() {
@@ -3437,9 +3531,18 @@ class SpaceComposerState extends State<SpaceComposer> {
     _text.addListener(() {
       final typing = _text.text.isNotEmpty;
       if (typing != _typing && mounted) setState(() => _typing = typing);
-      _findMentions();
+      final command = _command ? _text.text : null;
+      if (mounted && command != _lastCommand) {
+        if (_commandScroll.hasClients) _commandScroll.jumpTo(0);
+        setState(() {
+          _lastCommand = command;
+          _commandIndex = 0;
+          _query = null;
+        });
+      }
+      if (!_command) _findMentions();
       // Told to the room as typing (lib/typing.dart), but not while a message already sent is being changed.
-      if (!_restoringDraft) _typingOut.changed(_editing == null ? _text.text : '');
+      if (!_restoringDraft) _typingOut.changed(_editing == null && !_command ? _text.text : '');
     });
     if (widget.write) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -3453,6 +3556,7 @@ class SpaceComposerState extends State<SpaceComposer> {
 
   @override
   void dispose() {
+    _commandScroll.dispose();
     _typingOut.dispose();
     _slowTimer?.cancel();
     _shortcodes.dispose();
@@ -3542,11 +3646,15 @@ class SpaceComposerState extends State<SpaceComposer> {
   /// Send: saves the message being edited, else sends the files picked with the words, else the words alone. Nothing
   /// goes while slow mode's wait is still running; the box is cleared only once the room has taken it.
   void _send() {
+    if (_command) return _pickCommand();
     _shortcodes.finishFaces();
+    final escaped = _circleInput && _text.text.startsWith('//');
+    final words = escaped ? _text.text.substring(1) : _text.text;
+    final mentions = escaped ? [for (final m in _text.mentions) m.moved(-1)] : _text.mentions;
     final room = widget.room;
     final editing = _editing;
     // What the automod would block here isn't sent or saved: said why, and the words kept to change.
-    final refused = _text.text.trim().isEmpty ? null : room.automodRefuses(_text.text);
+    final refused = _text.text.trim().isEmpty ? null : room.automodRefuses(words);
     if (refused != null) {
       toast(context, automodRefusalWords(refused), tone: GlacierToastTone.danger);
       return;
@@ -3563,7 +3671,7 @@ class SpaceComposerState extends State<SpaceComposer> {
         toast(context, 'Your role here can\'t send files.', tone: GlacierToastTone.danger);
         return;
       }
-      if (_queueMessage(() => room.sendFiles(List.of(_picked), _uploads, text: _text.text, mentions: _text.mentions, reply: _replying, thread: widget.thread) != null, files: _picked.length)) {
+      if (_queueMessage(() => room.sendFiles(List.of(_picked), _uploads, text: words, mentions: mentions, reply: _replying, thread: widget.thread) != null, files: _picked.length)) {
         setState(() {
           _picked.clear();
           _replying = null;
@@ -3573,7 +3681,7 @@ class SpaceComposerState extends State<SpaceComposer> {
       return;
     }
     if (_text.text.trim().isEmpty) return;
-    if (_queueMessage(() => room.send(_text.text, mentions: _text.mentions, reply: _replying, thread: widget.thread))) {
+    if (_queueMessage(() => room.send(words, mentions: mentions, reply: _replying, thread: widget.thread))) {
       if (room.heldOwn.isNotEmpty && room.messages.isNotEmpty && room.heldOwn.contains(room.messages.last.id)) toast(context, 'Sent, and held for a moderator: others see it once they let it through.'.t);
       _text.clear();
       if (_replying != null) setState(() => _replying = null);
@@ -3666,6 +3774,7 @@ class SpaceComposerState extends State<SpaceComposer> {
 
   /// The box's keys: Escape out of editing, the mention list's own keys while it is open, and Enter otherwise.
   KeyEventResult _mentionKeys(FocusNode node, KeyEvent e) {
+    if (_command) return _commandKey(e);
     // Escape stops editing a message, its words given back.
     if (_editing != null && _query == null && !_shortcodes.open && e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
       _stopEditing();
@@ -3852,6 +3961,21 @@ class SpaceComposerState extends State<SpaceComposer> {
         final add = _editing == null ? _plusAction(canPick, polls: polls) : null;
         final buttons = composerButtons(
           t,
+          onVault: _editing == null && !waiting && vaultPlugin(AppState.of(context)) != null ? () {
+            final thread = widget.thread;
+            openVault(context, chat: (
+              destination: 'everyone in ${room.channel.name}',
+              unencrypted: false,
+              send: (value) async {
+                if (!mounted || !identical(widget.room, room) || widget.thread != thread ||
+                    room.outOfBlend || _slowLeft > Duration.zero ||
+                    !spaceMayWrite(room, circles: widget.circles, thread: thread) ||
+                    room.automodRefuses(value) != null || !room.send(value, thread: thread)) {
+                  throw StateError('Cannot send to space');
+                }
+              },
+            ));
+          } : null,
           hasSomething: _text.text.isNotEmpty || _picked.isNotEmpty,
           onAttach: add,
           attachmentMenu: polls,
@@ -3860,14 +3984,14 @@ class SpaceComposerState extends State<SpaceComposer> {
           // An edit is saved whenever, slow mode or not: it is no new message.
           onSend: _editing != null
               ? (_text.text.trim().isEmpty && _editing!.files.isEmpty ? null : _send)
-              : (_text.text.trim().isEmpty && _picked.isEmpty) || waiting
+              : (_text.text.trim().isEmpty && _picked.isEmpty) || (waiting && !_command)
                   ? null
                   : _send,
           emoji: Sms.remote,
           onEmoji: _emoji,
           // Send later (lib/ui/schedule_ui.dart): words alone; mentions go as plain words then. To the space's own
           // chat only: a message kept for later is sent as one of the space's, in no thread.
-          onSendMenu: _editing != null || widget.thread != null || _replying != null || _picked.isNotEmpty || !room.mayWrite || _text.text.trim().isEmpty
+          onSendMenu: _command || _editing != null || widget.thread != null || _replying != null || _picked.isNotEmpty || !room.mayWrite || _text.text.trim().isEmpty
               ? null
               : () {
                   openSendMenu(context, to: schedule, text: _text.text, onScheduled: _text.clear);
@@ -3889,11 +4013,13 @@ class SpaceComposerState extends State<SpaceComposer> {
         return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           // Who an "@…" being written finds, over the box (Matt, 2026-11-19: "Add mentions support to spaces
           // and circles with the @user prefix").
-          if (_query != null && _found.isNotEmpty)
+          if (_command)
+            AccessSuggestions(items: _commands, index: _commandIndex, close: _text.clear, controller: _commandScroll)
+          else if (_query != null && _found.isNotEmpty)
             MentionSuggestions(people: _found, chosen: _chosen, onPick: _pickMention, inkOf: (p) => spaceNameInk(t, widget.room, p.id)),
-          EmojiSuggestions(suggester: _shortcodes),
+          if (!_command) EmojiSuggestions(suggester: _shortcodes),
           SyncedDraft(chat: 'space:${widget.room.channel.chatRoom}:${widget.thread ?? ''}', controller: _text,
-            editing: () => _editing != null, restore: (text) {
+            editing: () => _editing != null || _command, restore: (text) {
               _restoringDraft = true;
               try {
                 _text.load(text, const []);
@@ -3980,7 +4106,7 @@ class SpaceGoing extends StatelessWidget {
           // No wider than there is room for: beside a chat a thread's column is a narrow one.
           builder: (context, box) => SpaceOutgoing(
             message: message,
-            maxWidth: math.min(MediaQuery.sizeOf(context).width * 0.72, box.maxWidth),
+            maxWidth: math.min(PhotoStack.maxAcross(context), box.maxWidth),
             ground: flat ? theirBubble(t, onBackground: false) : mineBg,
             ink: flat ? t.color('app-ink') : mineInk,
             rim: chatBubbleRim(t, !flat, mineBg),

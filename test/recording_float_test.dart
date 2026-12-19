@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ghost_messaging/app_state.dart';
 import 'package:ghost_messaging/net/hub_carrier.dart' show RoomEvent;
 import 'package:ghost_messaging/ui/recording_float.dart';
-import 'package:ghost_messaging/ui/recording_ui.dart' show RecordingBanner;
+import 'package:ghost_messaging/ui/recording_ui.dart' show RecordingBanner, RecordingStudio;
 import 'package:ghost_messaging/ui/space_designs/space_design.dart' show CallBanners;
 import 'package:ghost_messaging/voice/channels.dart';
 import 'package:ghost_messaging/voice/voice.dart';
@@ -17,6 +17,8 @@ import 'package:ghost_messaging/voice/recorder.dart';
 import 'package:ghost_messaging/voice/recording_playback.dart';
 
 import 'support/list_harness.dart';
+import 'support/space_call_harness.dart';
+import 'package:ghost_messaging/ui/space_designs/telegram.dart';
 
 /// The recording over the app (lib/ui/recording_float.dart; Matt, 2026-11-20: "show the different audio tracks being
 /// recorded and the sound waves from each audio track, collapse it to a button that can be moved around the app when
@@ -423,7 +425,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the recording banner over the call has Mixer beside Stop, and Mixer opens the drawer', (tester) async {
+  testWidgets('Chat and Studio share a pane while video and the recording stay mounted', (tester) async {
+    addTearDown(tester.view.reset);
+    final h = await SpaceHarness.load(tester);
+    final rec = CallRecorder.standing(names: {'me': 'Jordan', 'a': 'Maya'}, since: DateTime.now().subtract(const Duration(seconds: 46)));
+    rec.meter.seed({'me': _speech(460, seed: 1), 'a': _speech(460, seed: 2)});
+    final call = h.call(chatBelow: true);
+    final page = RecordingStudio(preview: rec, onPreviewStop: rec.endForTest,
+        chat: const Text('Messages here'), child: TelegramCall(call: call));
+    for (final size in [SpaceHarness.computer, const Size(360, 700), const Size(840, 510)]) {
+      await h.shoot(tester, page, 'studio-${size.width}', size: size, dark: true, dir: '../build/themes/recording');
+      final video = find.byType(TelegramCall);
+      final original = tester.getRect(video);
+      final panel = tester.getRect(find.byKey(const ValueKey('recording-studio')));
+      expect(panel.overlaps(original), isFalse);
+      expect(panel.top, greaterThanOrEqualTo(original.bottom));
+      expect(panel.width, original.width);
+      expect(find.byKey(const ValueKey('recording-lanes')), findsOneWidget);
+      expect(find.text('Messages here'), findsNothing);
+      await tester.tap(find.text('Chat').first);
+      await tester.pump();
+      expect(find.text('Messages here'), findsOneWidget);
+      expect(find.byKey(const ValueKey('recording-lanes')), findsNothing);
+      expect(tester.getRect(video), original);
+      await tester.tap(find.text('Studio'));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('recording-view')));
+      await tester.pump();
+      expect(find.byType(MixerView), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('recording-view')));
+      await tester.pump();
+      expect(rec.recording, isNotNull);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the live studio has Mixer beside Stop, and Mixer opens the drawer', (tester) async {
     final v = Voice.instance;
     v.session = VoiceSession(channel: VoiceChannel.make('Lounge'), route: _NoRoute(), media: _NoMedia(), name: 'Matt')..recording = 'rec-1';
     addTearDown(() => v.session = null);

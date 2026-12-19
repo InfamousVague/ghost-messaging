@@ -18,13 +18,14 @@ import 'package:glacier/glacier.dart';
 import '../kit/graphite.dart';
 import '../kit/picture_decode.dart';
 import '../kit/settings_type.dart';
-import 'common.dart' show messageWhen;
+import 'common.dart' show MenuTarget, messageWhen;
 import 'skeleton.dart' show SkeletonPicture;
 import 'cosmetics_ui.dart' show NameEffectText;
 import 'dialup/bevel.dart' show isBevelChrome;
 import 'dialup/parts.dart' show DialupFace;
 import 'name_tags.dart' show NameTag, nameplateStyle;
 import 'plugin_note_card.dart' show NoteWords;
+import 'photo_stack.dart';
 import 'reaction_stickers.dart' show ReactionChips, ReactionLoaders;
 import '../l10n/words.dart';
 
@@ -38,6 +39,7 @@ class FlatLine extends StatelessWidget {
     required this.first,
     required this.face,
     required this.body,
+    this.hasPhotos = false,
     this.nameInk,
     this.nameEffect = '',
     this.nameplate = '',
@@ -45,6 +47,7 @@ class FlatLine extends StatelessWidget {
     this.mentionsMe = false,
     this.onMenu,
     this.onPerson,
+    this.onPersonMenu,
     this.reactions = const [],
     this.reactionsKey,
     this.reactionWho = const {},
@@ -66,6 +69,7 @@ class FlatLine extends StatelessWidget {
 
   /// What was said, in at most the width it is given.
   final Widget Function(BuildContext context, double maxWidth) body;
+  final bool hasPhotos;
 
   /// The name's colour (a role's in a circle); the page's own ink where null.
   final Color? nameInk;
@@ -89,6 +93,7 @@ class FlatLine extends StatelessWidget {
 
   /// Their face or name pressed: their profile card.
   final VoidCallback? onPerson;
+  final VoidCallback? onPersonMenu;
 
   /// Its reactions, as pills under what was said, as Discord and Slack show them ([ReactionChips]): pressed, yours goes
   /// on or off ([onReact], else the message's menu, [onMenu]); [onAddReaction] the pill with a plus. They were stickers
@@ -122,9 +127,12 @@ class FlatLine extends StatelessWidget {
   Widget _toPerson(Widget child) {
     final on = onPerson;
     if (on == null) return child;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: on, onSecondaryTap: on, child: Semantics(button: true, child: child)),
+    return MenuTarget(
+      open: onPersonMenu, focusable: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: on, onSecondaryTap: onPersonMenu == null ? on : null, onLongPress: onPersonMenu, child: Semantics(button: true, child: child)),
+      ),
     );
   }
 
@@ -133,7 +141,7 @@ class FlatLine extends StatelessWidget {
     final t = context.tokens;
     final size = faceSize(t);
     final gutter = size + t.space(3);
-    final maxWidth = math.min(MediaQuery.sizeOf(context).width - gutter - t.space(6), t.lenOf('34rem'));
+    final maxWidth = math.min(MediaQuery.sizeOf(context).width - gutter - t.space(6), hasPhotos ? PhotoStack.maxAcross(context) : t.lenOf('34rem'));
     // A nameplate a little smaller than the name would be, with room round it for what it draws above and below its
     // box, and its wings out in the gap by the face, short of the face itself (Matt, 2026-12-03: "shrink the nameplate
     // just a bit and also add a bit more padding justify it to the left more so the wings can almost cut into the

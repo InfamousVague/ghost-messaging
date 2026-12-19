@@ -6,6 +6,8 @@
 /// make one, the people, search, sign the workspace out.
 library;
 
+import '../../chat_map_warmup.dart';
+import '../sidebar_typing.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -158,6 +160,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     try {
       final list = await _w.channels(widget.workspace);
       if (!mounted || of != widget.workspace) return;
+      ChatMapWarmup.instance.workspace(_n, of, list);
       setState(() {
         _joined = list;
         _read = true;
@@ -284,7 +287,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         onPressed: menu,
         onLongPress: menu,
         semanticLabel: '${ws.name}, $line, options',
-        builder: (context, _) => t.spaceTree ? TreeTitle(ws.name, ws.mutedNow ? '${_n.name} · ${'Muted'.t}' : _n.name) : Row(children: [
+        builder: (context, state) => t.spaceTree
+            ? TreeTitle(ws.name, ws.mutedNow ? '${_n.name} · ${'Muted'.t}' : _n.name, highlighted: state.hovered || state.pressed)
+            : Row(children: [
           Stack(clipBehavior: Clip.none, children: [
             WorkspaceFace(workspace: ws, size: t.lenOf('2.75rem')),
             PositionedDirectional(end: -4, bottom: -4, child: inboxMark(_n, size: 16, badge: true)),
@@ -295,7 +300,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               Row(children: [
                 Flexible(child: Text(ws.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('lg'), weight: 'bold', color: t.color('app-ink')))),
                 SizedBox(width: t.space(1) + 2),
-                AppIcon(Lucide.chevronDown, size: 16, color: t.color('app-ink-2')),
+                AppIcon(Lucide.chevronDown, size: 16, color: t.color(state.hovered || state.pressed ? 'app-ink' : 'app-ink-2')),
               ]),
               Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('xs'), color: t.color('app-ink-3'))),
             ]),
@@ -384,6 +389,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               for (final c in dms)
                 WorkspaceChatTile(
                   key: ValueKey('workspace-chat-${c.id}'),
+                  network: _n.id,
+                  chatId: c.id,
+                  typing: SidebarTyping.workspace(_n, c.id),
                   face: Builder(builder: (context) {
                     final n = _n;
                     if (!c.group && c.avatar == null && n is AccountHelper) n.requestChatFace(c.id);
@@ -414,7 +422,9 @@ extension on _WorkspaceScreenState {
     if (!visible(c) && children.isEmpty) return;
     yield arrange.row(g, c.id, WorkspaceChatTile(
       key: ValueKey('workspace-chat-${c.id}'),
+      typing: SidebarTyping.workspace(_n, c.id),
       network: _n.id,
+      chatId: c.id,
       icon: arrange.icons[c.id],
       name: c.name,
       line: c.ch?.thread == true && c.ch!.parentName.isNotEmpty ? '#${c.ch!.parentName}' : '',
@@ -630,19 +640,29 @@ class _Heading extends StatelessWidget {
             onPressed: onFold,
             onLongPress: onMenu,
             semanticLabel: '$name, ${folded ? 'folded' : 'open'}',
-            builder: (context, state) => Padding(
+            builder: (context, state) => Container(
+              decoration: BoxDecoration(
+                color: state.hovered || state.pressed ? t.color('glacier-hover') : null,
+                borderRadius: BorderRadius.circular(t.radius('sm')),
+              ),
               padding: EdgeInsets.symmetric(horizontal: t.spaceTree ? 13 : t.space(2), vertical: t.space(1)),
               child: Row(children: [
                 Expanded(child: Text(name.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.spaceTree ? t.sectionLabel : pageText(t, t.fontSize('xs'), weight: 'bold', color: t.color('app-ink-3'), tracking: 0.6))),
-                if (!t.spaceTree || folded || state.hovered || state.focused) ...[
-                  SizedBox(width: t.space(1)),
-                  AppIcon(folded ? (Directionality.of(context) == TextDirection.rtl ? Lucide.chevronLeft : Lucide.chevronRight) : Lucide.chevronDown, size: 14, color: t.color('app-ink-3')),
-                ],
+                SizedBox(width: t.space(1)),
+                SizedBox.square(
+                  dimension: 14,
+                  child: !t.spaceTree || folded || state.hovered || state.focused
+                      ? AppIcon(folded ? (Directionality.of(context) == TextDirection.rtl ? Lucide.chevronLeft : Lucide.chevronRight) : Lucide.chevronDown, size: 14, color: t.color('app-ink-3'))
+                      : null,
+                ),
               ]),
             ),
           ),
         ),
-        if (onAdd != null) IconTap(icon: Lucide.plus, label: addLabel, size: 16, box: t.spaceTree && !t.touchLayout ? 27 : null, onPressed: onAdd!),
+        if (onAdd != null) ...[
+          const SizedBox(width: 4),
+          IconTap(icon: Lucide.plus, label: addLabel, size: 16, box: t.spaceTree && !t.touchLayout ? 27 : null, onPressed: onAdd!),
+        ],
       ]),
     );
     return onMenu == null ? row : GestureDetector(behavior: HitTestBehavior.translucent, onSecondaryTap: onMenu, child: row);
@@ -686,11 +706,13 @@ Widget? _badge(BuildContext context, int unread, int mentions, bool muted) {
 /// A channel's or a direct message's row: its mark (# or a lock, or the person's face), its name (bold while unread),
 /// a line under it for a direct message, then its count.
 class WorkspaceChatTile extends StatelessWidget {
-  const WorkspaceChatTile({super.key, this.network = 'slack', this.icon, this.face, required this.name, this.line = '', this.unread = 0, this.mentions = 0, this.muted = false, this.selected = false, required this.onPress, this.onMenu});
+  const WorkspaceChatTile({super.key, this.network = 'slack', this.chatId, this.icon, this.face, this.typing, required this.name, this.line = '', this.unread = 0, this.mentions = 0, this.muted = false, this.selected = false, required this.onPress, this.onMenu});
+  final String? chatId;
   /// The network it is of, whose colour its mark takes.
   final String network;
   final LucideIcon? icon;
   final Widget? face;
+  final Widget? typing;
   final String name;
   final String line;
   final int unread;
@@ -703,6 +725,7 @@ class WorkspaceChatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    if (!muted && chatId != null) ChatMapWarmup.instance.inboxInView(network, chatId!);
     final bold = (unread > 0 && !muted) || selected;
     final ink = t.color(bold ? 'app-ink' : (muted ? 'app-ink-3' : 'app-ink-2'));
     final mark = t.lenOf(t.spaceTree ? (face == null ? '1.0625rem' : '1.5rem') : '1.875rem');
@@ -712,9 +735,9 @@ class WorkspaceChatTile extends StatelessWidget {
       onLongPress: onMenu,
       semanticLabel: [name, if (unread > 0) '$unread unread', if (mentions > 0) '$mentions mentions'].join(', '),
       builder: (context, state) => Container(
-        constraints: t.spaceTree ? BoxConstraints(minHeight: t.treeRowHeight) : null,
-        margin: t.spaceTree ? const EdgeInsets.symmetric(horizontal: 11) : EdgeInsets.symmetric(horizontal: t.space(2), vertical: 1),
-        padding: t.spaceTree ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6) : EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(1) + 3),
+        constraints: t.spaceTree ? BoxConstraints(minHeight: t.treeRowHeight - t.treeRowMargin.vertical) : null,
+        margin: t.spaceTree ? t.treeRowMargin : EdgeInsets.symmetric(horizontal: t.space(2), vertical: 1),
+        padding: t.spaceTree ? t.treeRowPadding : EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(1) + 3),
         decoration: BoxDecoration(
           color: selected ? (t.spaceTree ? t.selection : t.color('app-paper-3')) : (state.pressed || state.hovered ? t.color('app-paper-2') : null),
           borderRadius: BorderRadius.circular(t.radius('md')),
@@ -737,6 +760,7 @@ class WorkspaceChatTile extends StatelessWidget {
               if (line.isNotEmpty) Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('xs'), color: t.color(unread > 0 ? 'app-ink-2' : 'app-ink-3'))),
             ]),
           ),
+          ?typing,
           if (_badge(context, unread, mentions, muted) case final badge?) ...[
             SizedBox(width: t.space(2)),
             badge,

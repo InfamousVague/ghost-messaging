@@ -1,16 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
 
 import '../art/app_icon.dart';
 import '../art/lucide.g.dart';
 import '../friends/buddies.dart';
+import '../inbox/people.dart' show Reach;
 import '../kit/settings_type.dart';
 import '../me/me.dart';
 import '../sms.dart';
 import 'common.dart';
+import 'person_reach.dart' show openReach;
 import 'profile_card.dart' show ProfileSubject, showProfile;
 import '../l10n/words.dart';
 import '../stardust/pay_to_dm.dart';
+
+part 'introductions_ui.dart';
 
 /// The line under a friend request: what they said of themselves, or what the relay's directory said of the username
 /// they gave where it hasn't said it is theirs (Buddy.check; found in review, 2026-11-23), which is all a request not
@@ -71,6 +77,8 @@ class _UsernameFriendsState extends State<UsernameFriends> {
               child: Text(words, style: pageText(t, t.fontSize('xs'), weight: 'semibold', color: t.color('app-ink-3'))),
             );
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          if (b.introductions.available && (b.friends.isNotEmpty || b.introductions.items.isNotEmpty))
+            _IntroductionsRow(b),
           // Who asked: an answer on each, right there.
           if (unpaid.isNotEmpty) ...[
             heading(unpaid.length == 1 ? 'Friend request' : 'Friend requests · ${unpaid.length}'),
@@ -183,26 +191,27 @@ class _Row extends StatelessWidget {
             decoration: BoxDecoration(shape: BoxShape.circle, color: t.color('app-paper-3')),
             child: Center(child: AppIcon(icon ?? Lucide.userPlus, size: 18, color: t.color('app-ink'))),
           );
-    final body = Padding(
-      padding: EdgeInsets.symmetric(horizontal: t.space(4), vertical: t.space(2) + 2),
-      child: Row(children: [
-        face,
-        SizedBox(width: t.space(3)),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('md'), weight: 'medium')),
-            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('sm'), color: t.color('app-ink-3'))),
-          ]),
-        ),
-        if (trailing != null) ...[SizedBox(width: t.space(2)), trailing!],
-      ]),
-    );
-    if (onPress == null) return onMenu == null ? body : GestureDetector(behavior: HitTestBehavior.translucent, onLongPress: onMenu, onSecondaryTap: onMenu, child: body);
+    final vertical = t.space(2) + 2;
+    final body = Row(children: [
+      face,
+      SizedBox(width: t.space(3)),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('md'), weight: 'medium')),
+          Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('sm'), color: t.color('app-ink-3'))),
+        ]),
+      ),
+      if (trailing != null) ...[SizedBox(width: t.space(2)), trailing!],
+    ]);
+    if (onPress == null) {
+      final plain = Padding(padding: EdgeInsets.symmetric(horizontal: t.space(4), vertical: vertical), child: body);
+      return onMenu == null ? plain : GestureDetector(behavior: HitTestBehavior.translucent, onLongPress: onMenu, onSecondaryTap: onMenu, child: plain);
+    }
     return GlacierPressable(
       onPressed: onPress,
       onLongPress: onMenu ?? onPress,
       semanticLabel: '$title, $sub',
-      builder: (context, state) => ColoredBox(color: state.pressed || state.hovered ? t.color('app-paper-2') : const Color(0x00000000), child: body),
+      builder: (context, state) => insetRow(t, state, vertical: vertical, child: body),
     );
   }
 }
@@ -223,17 +232,18 @@ class _Pill extends StatelessWidget {
       semanticLabel: label,
       builder: (context, state) => AnimatedOpacity(
         duration: const Duration(milliseconds: 120),
-        opacity: onPress == null ? 0.5 : (state.pressed ? 0.8 : 1),
+        opacity: onPress == null ? 0.5 : state.buttonOpacity(),
         child: Container(
-          height: t.lenOf('2.1rem'),
+          constraints: BoxConstraints(minHeight: t.lenOf('2.1rem')),
           padding: EdgeInsets.symmetric(horizontal: t.space(3)),
           decoration: ShapeDecoration(
             color: filled ? t.color('app-ink') : const Color(0x00000000),
             shape: StadiumBorder(side: filled ? BorderSide.none : BorderSide(color: t.color('app-rule'))),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(label, style: pageText(t, t.fontSize('sm'), weight: 'semibold', color: ink)),
-          ]),
+          child: Center(
+            widthFactor: 1, heightFactor: 1,
+            child: Text(label, textAlign: TextAlign.center, style: pageText(t, t.fontSize('sm'), weight: 'semibold', color: ink)),
+          ),
         ),
       ),
     );

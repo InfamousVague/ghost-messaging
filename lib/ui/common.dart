@@ -11,6 +11,7 @@ import 'interaction_motion.dart';
 import 'boned.dart';
 import 'skeleton.dart' show SkeletonPicture;
 import '../kit/graphite.dart';
+import '../kit/message_menu.dart';
 import '../analytics/analytics.dart';
 import '../art/app_icon.dart';
 import '../art/lucide.g.dart';
@@ -623,6 +624,51 @@ class GhostLogo extends StatelessWidget {
   }
 }
 
+Widget chatTitleSurface(Tokens t, PressState state, Widget child) => GlacierFocusRing(
+  visible: state.focused, radius: 8, offset: -2,
+  child: Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(8),
+      color: state.hovered || state.pressed ? t.color('app-paper-2') : null,
+    ),
+    child: child,
+  ),
+);
+
+/// Solid buttons keep their shape, with a lighter response while pointing
+/// than while held. Disabled controls never receive either state.
+extension ButtonFeedback on PressState {
+  double buttonOpacity([double held = .8]) => pressed ? held : hovered ? .92 : 1;
+
+  Color bannerButton({bool solid = true}) => const Color(0xFFFFFFFF).withValues(
+    alpha: solid ? buttonOpacity() : pressed ? .4 : hovered ? .3 : .2,
+  );
+}
+
+/// Keep the full row clickable. Split the existing page gutter between the
+/// highlight and its contents so headings, avatars and labels stay aligned.
+Widget insetRow(Tokens t, PressState state, {required double vertical, bool raised = false, required Widget child}) {
+  final side = t.space(4);
+  final inset = math.min(6.0, side / 2);
+  final gap = math.min(2.0, vertical / 2);
+  final radius = t.radius('md');
+  return Padding(
+    padding: EdgeInsets.symmetric(horizontal: inset, vertical: gap),
+    child: GlacierFocusRing(
+      visible: state.focused, radius: radius, offset: -2,
+      child: Container(
+        decoration: BoxDecoration(
+          color: state.pressed ? t.color('app-paper-3') : state.hovered ? t.color(raised ? 'app-paper-3' : 'glacier-hover') : null,
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        padding: EdgeInsets.symmetric(horizontal: side - inset, vertical: vertical - gap),
+        child: child,
+      ),
+    ),
+  );
+}
+
 /// A round icon button with the kit's press and focus ring; [label] is what a screen reader says. Under Dial-Up it
 /// is that look's own button instead.
 class IconTap extends StatelessWidget implements UsageLabeled {
@@ -654,10 +700,13 @@ class IconTap extends StatelessWidget implements UsageLabeled {
     if (isBevelChrome(t)) {
       if (filled) return DialupSendButton(onPressed: onPressed, label: DialupSendButton.wordFor(label), semanticLabel: label);
       if (RetroIcons.of(context)) return RetroButton(onPressed: onPressed, icon: icon, semanticLabel: label, padding: EdgeInsets.zero);
-      return DialupTool(icon: icon, label: label, onPressed: onPressed, size: size, color: color, box: t.lenOf('2.75rem'));
+      return DialupTool(icon: icon, label: label, onPressed: onPressed, size: size, color: color, box: box);
     }
     final motion = UiMotion.of(context);
-    final square = filled && t.graphite && icon != Lucide.send;
+    // A generous tap target can surround a smaller tool. Keep the wash inside
+    // that target even in a tight header or at the edge of a banner.
+    final side = filled ? box : math.min(box, size + 12);
+    final corner = filled && t.graphite && icon != Lucide.send ? 7.0 : null;
     return GlacierPressable(
       onPressed: onPressed,
       semanticLabel: label,
@@ -667,32 +716,40 @@ class IconTap extends StatelessWidget implements UsageLabeled {
         // Off, it is grey with a grey icon, no colour at all until there is something to send (Matt, 2026-11-15: "on the
         // send button it should be gray with no colored icon until the message has text").
         final ink = filled ? (off ? t.color('app-ink-3') : t.color('app-on-accent')) : (color ?? t.color(state.pressed ? 'app-ink-3' : 'app-ink'));
-        return GlacierFocusRing(
-          visible: state.focused,
-          radius: box,
-          child: AnimatedScale(
-            scale: motion == UiMotion.off ? 1 : (state.pressed ? .92 : (!t.graphite && state.hovered ? (motion == UiMotion.playful ? 1.065 : 1.035) : 1)),
-            duration: motion.time(state.pressed ? 90 : 155),
-            curve: motion.curve,
-            child: Container(
-              width: box,
-              height: box,
-              decoration: BoxDecoration(
-                shape: square ? BoxShape.rectangle : BoxShape.circle,
-                borderRadius: square ? BorderRadius.circular(7) : null,
-                color: filled
-                    ? (off ? t.color('app-paper-3') : t.color('app-accent'))
-                    : (state.pressed ? t.color('app-paper-3') : const Color(0x00000000)),
-              ),
-              alignment: Alignment.center,
-              child: Opacity(
-                opacity: off && !filled ? 0.4 : 1,
-                child: icon == Lucide.mic || icon == LucideMore.micOff
-                    ? MotionCue(cue: Cue.swap, value: icon, ms: 180, child: AppIcon(icon, size: size, color: ink))
-                    : AppIcon(icon, size: size, color: ink),
+        final Color? ground;
+        if (filled) {
+          final accent = t.color('app-accent');
+          ground = off ? t.color('app-paper-3') : state.hovered && !state.pressed ? Color.lerp(accent, ink, .1) : accent;
+        } else {
+          ground = state.pressed ? t.color('app-paper-3') : state.hovered ? ink.withValues(alpha: .10) : null;
+        }
+        return SizedBox.square(
+          dimension: box,
+          child: Center(child: GlacierFocusRing(
+            visible: state.focused,
+            radius: corner,
+            child: AnimatedScale(
+              scale: motion != UiMotion.off && state.pressed ? .92 : 1,
+              duration: motion.time(state.pressed ? 90 : 155),
+              curve: motion.curve,
+              child: Container(
+                width: side,
+                height: side,
+                decoration: BoxDecoration(
+                  shape: corner == null ? BoxShape.circle : BoxShape.rectangle,
+                  borderRadius: corner == null ? null : BorderRadius.circular(corner),
+                  color: ground,
+                ),
+                alignment: Alignment.center,
+                child: Opacity(
+                  opacity: off && !filled ? 0.4 : 1,
+                  child: icon == Lucide.mic || icon == LucideMore.micOff
+                      ? MotionCue(cue: Cue.swap, value: icon, ms: 180, child: AppIcon(icon, size: size, color: ink))
+                      : AppIcon(icon, size: size, color: ink),
+                ),
               ),
             ),
-          ),
+          )),
         );
       },
     );
@@ -1125,6 +1182,22 @@ Future<void> showChoices(BuildContext context, {List<Choice> selectionExtras = c
   ));
 }
 
+/// Only a secondary click or menu key uses the full list. Keep the touch
+/// layout and selection-specific commands on the ordinary choices path.
+Future<void> showMessageChoices(BuildContext context, {
+  String? title,
+  MessageReactions? header,
+  required List<List<Choice>> sections,
+}) {
+  final groups = sections.where((section) => section.isNotEmpty).toList();
+  final choices = groups.expand((group) => group).toList();
+  if (!RightClick.pending || RightClick.selected != null || (!context.tokens.desktopMenus && isBevelChrome(context.tokens))) {
+    return showChoices(context, title: title, header: header, choices: choices);
+  }
+  final origin = _MenuOrigin.capture(context, point: RightClick.inOverlay(context, RightClick.take()));
+  return _pushMenu<void>(context, origin, (_) => _ChoiceMenu(header: header, choices: choices, messageGroups: groups));
+}
+
 /// Forms need room for editing. Pickers and call controls belong beside their
 /// trigger instead. Both use the original bottom sheet on touch layouts.
 Future<T?> showPanel<T>(
@@ -1451,7 +1524,8 @@ class _EditorMenuState extends State<_EditorMenu> {
 
 /// Scrollable rows shared by the action menu and the text editor.
 class _ChoiceMenu extends StatelessWidget implements UsagePage {
-  const _ChoiceMenu({this.title, this.header, required this.choices, this.close, this.active = -1, this.choose});
+  const _ChoiceMenu({this.title, this.header, required this.choices, this.close, this.active = -1, this.choose, this.messageGroups});
+  final List<List<Choice>>? messageGroups;
   final ValueChanged<Choice>? choose;
   final int active;
   final VoidCallback? close;
@@ -1470,7 +1544,51 @@ class _ChoiceMenu extends StatelessWidget implements UsagePage {
     // room than a list of commands. The overlay still bounds narrow windows.
     final width = t.lenOf(header != null && t.desktopMenus ? '25rem' : '18rem');
     final initial = choices.where((c) => c.selected == true).firstOrNull ?? choices.firstOrNull;
-    final menu = ConstrainedBox(
+    final groups = messageGroups;
+    // An edited message may already use "Show original" for its edit history.
+    final hasHistory = groups != null && choices.any((c) => c.label == 'Show original');
+    Widget row(int _, Choice c) {
+      final label = groups != null && !hasHistory && c.label == 'Show untranslated' ? 'Show original'.t : c.label.t;
+      return UsageName(c.label, child: GlacierPressable(
+        key: ValueKey('choice-${c.label}'),
+        selected: c.selected,
+        autofocus: close == null && identical(c, initial),
+        onPressed: () {
+          if (choose != null) return choose!(c);
+          dismiss();
+          c.onPress();
+        },
+        semanticLabel: label,
+        builder: (context, state) {
+          if (groups != null) {
+            return messageActionRow(t, state, label, icon: c.icon, mark: c.mark, hint: c.hint?.t,
+              danger: c.danger, tip: c is StardustTipChoice);
+          }
+          final ink = c.danger ? t.danger : t.color('app-ink');
+          return Container(
+            margin: EdgeInsets.symmetric(horizontal: t.space(1)),
+            padding: EdgeInsets.symmetric(horizontal: t.space(2), vertical: t.space(1) + 2),
+            decoration: BoxDecoration(color: state.focused || state.hovered || state.pressed || (active >= 0 && active < choices.length && identical(c, choices[active])) ? t.color('app-paper-3') : null, borderRadius: BorderRadius.circular(t.radius('md'))),
+            child: Row(children: [
+              c.mark ?? AppIcon(c.icon, size: 16, color: ink),
+              SizedBox(width: t.space(2)),
+              Flexible(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(label, style: pageText(t, t.fontSize('sm'), weight: 'medium', color: ink)),
+                  if (c.hint != null) Text(c.hint!.t, style: pageText(t, t.fontSize('xs'), color: t.color('app-ink-3'))),
+                ]),
+              ),
+            ]),
+          );
+        },
+      ));
+    }
+
+    final menu = groups != null ? MessageActionList(
+      reactions: header as MessageReactions?,
+      hasReminders: choices.any((c) => c.reminderAt != null),
+      sections: [for (final group in groups) choiceRows(group, dismiss, row).toList()],
+    ) : ConstrainedBox(
       constraints: BoxConstraints(minWidth: t.lenOf('12rem'), maxWidth: width),
       child: Container(
         key: const ValueKey('choice-menu'),
@@ -1494,36 +1612,7 @@ class _ChoiceMenu extends StatelessWidget implements UsagePage {
                 // Reaction rows may contain a horizontal viewport. Give it
                 // a width before IntrinsicWidth measures the other choices.
                 if (header != null) SizedBox(width: width, child: header),
-                ...choiceRows(choices, dismiss, (_, c) =>
-                  UsageName(c.label, child: GlacierPressable(
-                    key: ValueKey('choice-${c.label}'),
-                    selected: c.selected,
-                    autofocus: close == null && identical(c, initial),
-                    onPressed: () {
-                      if (choose != null) return choose!(c);
-                      dismiss();
-                      c.onPress();
-                    },
-                    semanticLabel: c.label.t,
-                    builder: (context, state) {
-                      final ink = c.danger ? t.danger : t.color('app-ink');
-                      return Container(
-                        margin: EdgeInsets.symmetric(horizontal: t.space(1)),
-                        padding: EdgeInsets.symmetric(horizontal: t.space(2), vertical: t.space(1) + 2),
-                        decoration: BoxDecoration(color: state.focused || state.hovered || state.pressed || (active >= 0 && active < choices.length && identical(c, choices[active])) ? t.color('app-paper-3') : null, borderRadius: BorderRadius.circular(t.radius('md'))),
-                        child: Row(children: [
-                          c.mark ?? AppIcon(c.icon, size: 16, color: ink),
-                          SizedBox(width: t.space(2)),
-                          Flexible(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                              Text(c.label.t, style: pageText(t, t.fontSize('sm'), weight: 'medium', color: ink)),
-                              if (c.hint != null) Text(c.hint!.t, style: pageText(t, t.fontSize('xs'), color: t.color('app-ink-3'))),
-                            ]),
-                          ),
-                        ]),
-                      );
-                    },
-                  ))),
+                ...choiceRows(choices, dismiss, row),
               ]),
             ),
           ),
@@ -1664,6 +1753,11 @@ class Choice {
 
   /// Present only for a follow-up time offered by a message plugin.
   final DateTime? reminderAt;
+}
+
+class StardustTipChoice extends Choice {
+  const StardustTipChoice(VoidCallback onPress)
+      : super('Tip stardust', Lucide.sparkles, onPress, hint: 'A tip for this message');
 }
 
 /// Keep consecutive reminder choices together wherever a message menu opens.

@@ -17,6 +17,7 @@ import 'chat_rows.dart' show SendBubble;
 import '../art/app_icon.dart';
 import '../art/lucide.g.dart';
 import '../kit/semantic_colors.dart';
+import '../kit/message_menu.dart';
 import '../kit/settings_type.dart' show pageText;
 import '../l10n/words.dart';
 
@@ -155,19 +156,15 @@ class _Sticker extends StatelessWidget {
 /// The emoji to react with in a row, each a round to press, those already given ([mine]) ringed: over a message's menu
 /// where there is no room to put the reactions beside the message (a space's chat; Matt, 2026-11-20: "add reactions
 /// after done to spaces and circles").
-class ReactionPickRow extends StatelessWidget {
-  const ReactionPickRow({super.key, required this.emojis, required this.mine, required this.onPick, this.onMore});
-  final List<String> emojis;
-  final Set<String> mine;
-  final ValueChanged<String> onPick;
-
-  /// The + at the row's end: the emoji picker, for any other reaction (GMFB-175).
-  final VoidCallback? onMore;
+class ReactionPickRow extends MessageReactions {
+  const ReactionPickRow({super.key, required super.emojis, required super.mine, required super.onPick, super.onMore});
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final side = t.lenOf('2.75rem');
+    final rest = t.color('app-paper-3');
+    final hover = Color.lerp(rest, t.color('app-ink'), .1);
     return Padding(
       key: const ValueKey('reaction-pick-row'),
       padding: EdgeInsets.only(top: t.space(3), bottom: t.space(1)),
@@ -191,7 +188,7 @@ class ReactionPickRow extends StatelessWidget {
                     margin: EdgeInsetsDirectional.only(end: t.space(1)),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: mine.contains(emoji) ? t.chosenWash : t.color('app-paper-3'),
+                      color: mine.contains(emoji) ? t.chosenWash : state.hovered ? hover : rest,
                       border: mine.contains(emoji) ? Border.all(color: t.chosen, width: 2) : null,
                     ),
                     alignment: Alignment.center,
@@ -207,7 +204,7 @@ class ReactionPickRow extends StatelessWidget {
                 builder: (context, state) => Container(
                   width: side,
                   height: side,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: t.color(state.pressed ? 'app-paper-2' : 'app-paper-3')),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: state.pressed ? t.color('app-paper-2') : state.hovered ? hover : rest),
                   alignment: Alignment.center,
                   child: AppIcon(Lucide.plus, size: 22, wash: false, color: t.color('app-ink-2')),
                 ),

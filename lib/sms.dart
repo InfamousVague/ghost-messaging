@@ -956,10 +956,10 @@ class Sms {
       _calls.invokeMethod('callNote', {'address': address, 'body': words, 'at': at, 'out': out});
 
   /// A new message on Signal or Telegram (lib/inbox/alerts.dart): a notification that opens the chat.
-  Future<void> notifyInbox(String key, {required String network, required String title, required String body, bool group = false}) async {
+  Future<void> notifyInbox(String key, {required String network, required String title, required String body, bool group = false, int count = 1}) async {
     if (remote || !PlatformInfo.isAndroid) return;
     try {
-      await _calls.invokeMethod('notifyInbox', {'key': key, 'network': network, 'title': title, 'body': body, 'group': group});
+      await _calls.invokeMethod('notifyInbox', {'key': key, 'network': network, 'title': title, 'body': body, 'group': group, 'count': count});
     } catch (_) {}
   }
 
@@ -1273,8 +1273,8 @@ class Sms {
   /// that things are faster"): [limit] of them from the [offset]th row of Android's list. [pinned] adds what heads
   /// the screen however old it is, for the first lot: the pinned ones, and the newest few unread ones (android
   /// Store.conversationsPage). [archived]: the archived ones alone, all at once.
-  Future<ConversationPage> conversationsPage({int limit = 0, int offset = 0, bool pinned = false, bool archived = false}) async {
-    final answer = (await _calls.invokeMethod<Map>('conversationsPage', {'limit': limit, 'offset': offset, 'pinned': pinned, 'archived': archived})) ?? const {};
+  Future<ConversationPage> conversationsPage({int limit = 0, int offset = 0, bool pinned = false, bool archived = false, bool localOnly = false}) async {
+    final answer = (await _calls.invokeMethod<Map>('conversationsPage', {'limit': limit, 'offset': offset, 'pinned': pinned, 'archived': archived, if (localOnly) 'localOnly': true})) ?? const {};
     final floor = (answer['floor'] as num?)?.toInt();
     return ConversationPage(
       [for (final c in (answer['items'] as List?) ?? const []) Conversation.from(c as Map)],
@@ -1284,8 +1284,8 @@ class Sms {
   }
 
   /// One conversation as the list has it, or null where it is gone.
-  Future<Conversation?> conversation(int thread) async {
-    final c = await _calls.invokeMethod<Map>('conversation', {'thread': thread});
+  Future<Conversation?> conversation(int thread, {bool localOnly = false}) async {
+    final c = await _calls.invokeMethod<Map>('conversation', {'thread': thread, if (localOnly) 'localOnly': true});
     return c == null ? null : Conversation.from(c);
   }
 
@@ -1293,8 +1293,8 @@ class Sms {
   Future<int> archivedCount() async => ((await _calls.invokeMethod('archivedCount')) as num?)?.toInt() ?? 0;
 
   /// The newest [limit] messages of a conversation.
-  Future<List<Message>> messages(int thread, {int limit = 300}) async =>
-      [for (final m in (await _calls.invokeMethod<List>('messages', {'thread': thread, 'limit': limit})) ?? const []) Message.from(m as Map)];
+  Future<List<Message>> messages(int thread, {int limit = 300, bool localOnly = false}) async =>
+      [for (final m in (await _calls.invokeMethod<List>('messages', {'thread': thread, 'limit': limit, if (localOnly) 'localOnly': true})) ?? const []) Message.from(m as Map)];
 
   Future<List<Person>> people(int thread) async =>
       [for (final p in (await _calls.invokeMethod<List>('people', {'thread': thread})) ?? const []) Person.from(p as Map)];

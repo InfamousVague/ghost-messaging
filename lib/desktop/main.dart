@@ -1,3 +1,4 @@
+import '../chat_map_warmup.dart';
 import '../ui/username_prompt.dart' show usernamePromptLive;
 import 'links.dart';
 import 'dart:async';
@@ -31,6 +32,7 @@ import '../summaries.dart';
 import '../ui/app_lock_ui.dart' show AppLockGate;
 import '../ui/call_mini.dart' show CallMiniFrame;
 import '../ui/call_moved_note.dart';
+import '../ui/whispers.dart';
 import '../ui/remote_call_ui.dart';
 import '../ui/files_space/share_in.dart';
 import '../ui/sign_in_asks.dart';
@@ -246,6 +248,7 @@ Future<void> _startDesktop({List<Peer>? peers, String? folder, bool? bonjour, re
   Sounds.instance.start(state);
   // Read this computer's model choice and the chat map switches before the first chat opens.
   unawaited(Summaries.instance.start(state));
+  ChatMapWarmup.instance.start(state);
   // A Mac's own notifications (lib/desktop/notices.dart; Matt, 2026-12-07: "I'd like to have better notifications in
   // the app"): who wrote and what, said by Notification Center while the app is out of sight. Before anything that
   // brings messages in is started, below.
@@ -303,6 +306,7 @@ Future<void> _startDesktop({List<Peer>? peers, String? folder, bool? bonjour, re
   // First messages from someone new on the networks the Human check guards, held until they answer its question, as
   // on the phone (lib/inbox/human_check.dart; GMFB-23).
   startHumanCheck(state);
+  DeskNotices.instance?.watchInbox();
   // The updates looked for at the splash, told to the phone's screens too, so its banner and its words are the
   // computer's (remote.dart).
   if (macUpdates != null) calls.attachUpdates(macUpdates);
@@ -529,7 +533,7 @@ class _DesktopAppState extends State<DesktopApp> {
   /// screen (lib/ui/recording_float.dart); nothing floats over the pages but the note that a call moved to another
   /// of the person's devices (lib/ui/call_moved_note.dart, GMFB-50).
   Widget _recorded(Widget pages) {
-    final body = CallMovedNote(child: RemoteCallNote(navigator: _navigator, child: ComposerEffects(child: pages)));
+    final body = CallMovedNote(child: RemoteCallNote(navigator: _navigator, child: WhisperLayer(child: ComposerEffects(child: pages))));
     final review = widget.review;
     if (review == null) return body;
     return ColdSyncWatch(

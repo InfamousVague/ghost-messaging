@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:glacier/glacier.dart';
+import '../../kit/context_menu.dart';
 
 import '../interaction_motion.dart';
 import '../boned.dart';
@@ -15,7 +16,7 @@ import '../../art/lucide_more.dart';
 import '../../kit/settings_type.dart';
 import '../../l10n/words.dart';
 import '../call_layouts.dart';
-import '../common.dart' show GhostPage, push;
+import '../common.dart' show ButtonFeedback, GhostPage, push;
 import '../connecting_banner.dart';
 import '../headset_line.dart';
 import '../hangout_screen.dart' show callNameInk;
@@ -407,12 +408,7 @@ class _Menu extends StatelessWidget {
     return Container(
       width: 270,
       padding: EdgeInsets.symmetric(vertical: t.space(1)),
-      decoration: BoxDecoration(
-        color: t.color('app-paper'),
-        borderRadius: BorderRadius.circular(t.radius('lg')),
-        border: Border.all(color: t.color('app-rule')),
-        boxShadow: t.shadowOf('0 8px 28px rgba(0,0,0,0.22)'),
-      ),
+      decoration: menuSurface(t),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         _MenuRow(icon: Lucide.userPlus, label: SpaceWords.invite, hint: 'Friends, a text or the link', onPressed: run(call.onInvite)),
         _MenuRow(icon: LucideMore.headphones, label: SpaceWords.devices, hint: 'Microphone, camera and speaker', onPressed: run(call.onDevices)),
@@ -451,27 +447,12 @@ class _MenuRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final ink = danger ? _red(t) : t.color('app-ink');
     return Opacity(
       opacity: onPressed == null ? 0.4 : 1,
       child: GlacierPressable(
         onPressed: onPressed,
         semanticLabel: label,
-        builder: (context, state) => Container(
-          color: state.hovered || state.pressed ? t.color('app-paper-2') : null,
-          padding: EdgeInsets.symmetric(horizontal: t.space(4), vertical: t.space(2)),
-          child: Row(children: [
-            AppIcon(icon, size: 20, wash: false, color: danger ? _red(t) : t.color('app-ink-2')),
-            SizedBox(width: t.space(4)),
-            Expanded(
-              child: ExcludeSemantics(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('md'), weight: 'semibold', color: ink)),
-                Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('xs'), color: t.color('app-ink-3'))),
-              ])),
-            ),
-          ]),
-        ),
+        builder: (_, state) => ExcludeSemantics(child: menuRow(t, state, label, icon: icon, hint: hint, danger: danger)),
       ),
     );
   }
@@ -728,7 +709,7 @@ class _PersonRow extends StatelessWidget {
             ),
             padding: EdgeInsetsDirectional.fromSTEB(_rowLeft, pad, 14, pad),
             child: Row(children: [
-              ExcludeSemantics(child: SpaceFace(key: ValueKey('tg-face-${p.id}'), call: call, person: p, size: _faceSize).onActivation(context, ControlEffect.speaker, level > SpaceCall.talking, onInsert: true)),
+              call.whisperTarget(p, ExcludeSemantics(child: SpaceFace(key: ValueKey('tg-face-${p.id}'), call: call, person: p, size: _faceSize).onActivation(context, ControlEffect.speaker, level > SpaceCall.talking, onInsert: true))),
               const SizedBox(width: _faceGap),
               Expanded(
                 child: ExcludeSemantics(
@@ -877,7 +858,7 @@ class _VideoTile extends StatelessWidget {
             decoration: BoxDecoration(
               color: t.color('app-paper-2'),
               borderRadius: BorderRadius.circular(t.radius('xl')),
-              border: Border.all(color: talking ? _green(t) : t.color('app-rule'), width: talking ? 2.5 : 1),
+              border: Border.all(color: talking ? _green(t) : t.color(state.hovered || state.focused ? 'app-ink-3' : 'app-rule'), width: talking ? 2.5 : 1),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(t.radius('xl') - (talking ? 2.5 : 1)),
@@ -1052,14 +1033,15 @@ class _MicButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final locked = call.micLocked;
-    final live = !call.muted && !call.deafened && !locked;
+    final held = call.whispers?.blocked ?? false;
+    final live = !held && !call.muted && !call.deafened && !locked;
     // Deafened, the button undeafens: hearing comes back first (and your voice with it, unless you muted too).
     final deaf = call.deafened && !locked;
     final green = _green(t);
     // A lock is a moderator's mute, or a role that may not speak (a stage's listener): each says which (GMFB-49).
-    final title = locked ? (call.micLockedByRole ? 'Your role can\'t speak' : 'Muted by a moderator') : (deaf ? SpaceWords.deafen(call) : (live ? 'Mic on' : 'Muted'));
-    final hint = locked ? 'You can listen' : (deaf ? (call.muted ? 'Tap to listen' : 'Tap to listen and speak') : (live ? 'Tap to mute' : 'Tap to unmute'));
-    final icon = locked ? Lucide.lock : (deaf ? LucideMore.headphoneOff : (live ? Lucide.mic : LucideMore.micOff));
+    final title = held ? 'Room mic off' : locked ? (call.micLockedByRole ? 'Your role can\'t speak' : 'Muted by a moderator') : (deaf ? SpaceWords.deafen(call) : (live ? 'Mic on' : 'Muted'));
+    final hint = held ? (call.muted ? 'Muted' : 'Tap to mute') : locked ? 'You can listen' : (deaf ? (call.muted ? 'Tap to listen' : 'Tap to listen and speak') : (live ? 'Tap to mute' : 'Tap to unmute'));
+    final icon = locked || held ? Lucide.lock : (deaf ? LucideMore.headphoneOff : (live ? Lucide.mic : LucideMore.micOff));
     return GlacierPressable(
       onLongPress: () => showDeviceChoices(context, 'audioinput'),
       // Locked, a press says why and who can change it, where that is known.
@@ -1086,7 +1068,8 @@ class _MicButton extends StatelessWidget {
                   height: size,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: live ? green : t.color(locked ? 'app-paper-3' : 'app-paper-2'),
+                    color: live ? green.withValues(alpha: state.buttonOpacity())
+                        : t.color(locked || state.hovered || state.pressed ? 'app-paper-3' : 'app-paper-2'),
                     border: live ? null : Border.all(color: locked ? t.color('app-ink-4') : t.color('app-rule'), width: locked ? 1.5 : 1),
                   ),
                   alignment: Alignment.center,

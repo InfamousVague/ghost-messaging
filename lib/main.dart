@@ -1,3 +1,4 @@
+import 'chat_map_warmup.dart';
 import 'ui/username_prompt.dart' show usernamePromptLive;
 import 'api/api.dart';
 import 'api/methods.dart';
@@ -39,6 +40,7 @@ import 'backgrounds.dart';
 import 'bubble.dart';
 import 'desktop/links.dart' show DeskLinks;
 import 'desktop/main.dart';
+import 'desktop/notices.dart';
 import 'desktop/store.dart' show DeskStore;
 import 'standalone/overlay.dart';
 import 'standalone/standalone.dart';
@@ -73,6 +75,7 @@ import 'ui/account_screens.dart' show DevicesScreen, RestartScreen;
 import 'ui/add_me.dart' show askToAdd;
 import 'ui/app_lock_ui.dart' show AppLockGate;
 import 'ui/call_moved_note.dart';
+import 'ui/whispers.dart';
 import 'ui/remote_call_ui.dart';
 import 'ui/call_pip.dart' show CallPip, CallPipFrame;
 import 'relay_host/hosting.dart' show hostAwayIn;
@@ -387,7 +390,7 @@ class GhostMessagingApp extends StatelessWidget {
               // call's picture alone (lib/ui/call_pip.dart, GMFB-64).
               // Under the status bar, the Performance plugin's row while it is on (lib/ui/performance_row.dart).
               // The text size chosen in Settings, over every page, sheet and toast (GMFB-41, lib/ui/text_scale.dart).
-              child: AppTextScale(child: InkOverrides(child: _SystemBars(child: RequiredVersionGate(child: AppLockGate(child: GlacierToastProvider(child: PerformanceUnder(navigator: _navigator, statusBar: true, child: CallMovedNote(child: RemoteCallNote(navigator: _navigator, child: CallPipFrame(child: ComposerEffects(child: child!))))))))))),
+              child: AppTextScale(child: InkOverrides(child: _SystemBars(child: RequiredVersionGate(child: AppLockGate(child: GlacierToastProvider(child: PerformanceUnder(navigator: _navigator, statusBar: true, child: CallMovedNote(child: RemoteCallNote(navigator: _navigator, child: CallPipFrame(child: WhisperLayer(child: ComposerEffects(child: child!)))))))))))),
             ),
           )),
           home: home ?? const _Home(),
@@ -515,6 +518,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       final app = AppState.of(context);
       // The interface sounds (lib/sounds.dart) read the person's choices from here.
       Sounds.instance.start(app);
+      if (PlatformInfo.isIOS) DeskNotices.start(app);
       // The keyboard's commands and push to talk (lib/keys.dart).
       Keys.instance.start(app);
       // With no screen (Sms.noScreen) the app is put away from its first word to the relay: friends watching see
@@ -544,9 +548,10 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // Why Android keeps the app running after its screen is closed: networks signed in, and a friend's call to ring
       // where the person chose that (lib/keep_running.dart, GMFB-28).
       final running = KeepRunning.instance ??= (KeepRunning(keep: (names, {required calls}) => unawaited(Sms.instance.keepNetworks(names, calls: calls)))..follow(app));
+      if (PlatformInfo.isIOS) DeskNotices.instance?.watchInbox();
       InboxAlerts.instance ??= InboxAlerts(
         quiet: (network, chat) => spaceQuiet(app, network, chat),
-        notify: (a) => Sms.instance.notifyInbox(a.key, network: a.network, title: a.title, body: a.body, group: a.group),
+        notify: (a) => Sms.instance.notifyInbox(a.key, network: a.network, title: a.title, body: a.body, group: a.group, count: a.count),
         cancel: Sms.instance.cancelInbox,
         keepAlive: running.networks,
         inFront: () => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
@@ -578,6 +583,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // Summaries of unread conversations by the phone's own model (lib/summaries.dart): where it stands, and asked
       // for where it can be had.
       Summaries.instance.start(app);
+      ChatMapWarmup.instance.start(app);
       // SMS spaces this phone texts for (lib/circles/sms_space.dart): their messages out by text, and the replies in.
       SmsSpaces.instance.start(app);
       // And the number's verification, done here for a paired computer that asks (Sms.me on the computer).
@@ -658,8 +664,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       shell.show(const DevicesScreen());
     } else if (req.inbox != null && req.inbox!.startsWith('space:')) {
       // A mention's notification (lib/voice/mention_alerts.dart): the space it was in, where it is listed.
-      final seed = req.inbox!.substring('space:'.length);
-      final c = Voice.instance.channels.where((x) => x.seed == seed).firstOrNull;
+      // Older Android notifications used the seed as the destination.
+      final id = req.inbox!.substring('space:'.length);
+      final c = Voice.instance.channels.where((x) => x.room == id || x.seed == id).firstOrNull;
       if (c != null) shell.openSpace(c);
     } else if (req.inbox != null) {
       // A Signal or Telegram message's notification: its chat.

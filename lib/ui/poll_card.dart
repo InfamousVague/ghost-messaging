@@ -12,6 +12,7 @@ import '../kit/settings_kit.dart';
 import '../kit/settings_type.dart';
 import '../voice/hangout.dart';
 import 'common.dart';
+import 'circles/live_chat_card.dart';
 import '../l10n/words.dart';
 
 // Polls in a space's chat (Matt, 2026-11-19: "add Polls as a default feature"; lib/voice/polls.dart): the card a poll
@@ -30,6 +31,9 @@ class PollCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final spec = message.poll!;
+    if (room.channel.circle != null && !room.channel.blend && spec.gatheringAt(message.at) != null) {
+      return GatheringBubble(room: room, message: message, maxWidth: maxWidth);
+    }
     return ListenableBuilder(
       listenable: room,
       builder: (context, _) {
@@ -112,7 +116,7 @@ class _Answer extends StatelessWidget {
           decoration: BoxDecoration(
             color: t.color('app-paper'),
             borderRadius: radius,
-            border: Border.all(color: chosen ? accent : t.color('app-rule'), width: chosen ? 1.5 : 1),
+            border: Border.all(color: chosen ? accent : t.color(state.hovered ? 'app-ink-3' : 'app-rule'), width: chosen ? 1.5 : 1),
           ),
           child: ClipRRect(
             borderRadius: radius,

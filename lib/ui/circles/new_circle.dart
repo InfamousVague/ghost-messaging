@@ -41,6 +41,8 @@ import 'circle_picture.dart';
 import '../../voice/roles.dart' show Role;
 import '../../l10n/words.dart';
 
+part 'access_menu.dart';
+
 /// A section of a settings-like page, its rows' icons on [hue] (as Settings' own sections are).
 Widget _hued(String hue, Widget section) => GlacierScope(attrs: {'hue': hue}, child: section);
 
@@ -74,7 +76,7 @@ class CircleHuePicker extends StatelessWidget {
           key: ValueKey('circle-hue-$h'),
           onPressed: () => onChanged(h),
           semanticLabel: '$h${h == value ? ', chosen' : ''}',
-          builder: (context, _) {
+          builder: (context, state) {
             final chosen = h == value;
             final fill = t.hueSwatch(h);
             return Container(
@@ -83,7 +85,7 @@ class CircleHuePicker extends StatelessWidget {
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 shape: bevel || circleFaceSquare(t) ? BoxShape.rectangle : BoxShape.circle,
-                border: Border.all(color: chosen ? t.color('app-ink') : const Color(0x00000000), width: 2),
+                border: Border.all(color: chosen ? t.color('app-ink') : state.hovered ? t.color('app-ink-3') : const Color(0x00000000), width: 2),
               ),
               child: Container(
                 alignment: Alignment.center,
@@ -131,7 +133,14 @@ class CircleIconPicker extends StatelessWidget {
                 key: ValueKey('circle-icon-$name'),
                 onPressed: () => onChanged(name),
                 semanticLabel: '${name.replaceAll('-', ' ')}${name == value ? ', chosen' : ''}',
-                builder: (context, _) => CircleFace(hue: hue, icon: name, size: cell.clamp(32.0, 44.0), selected: name == value),
+                builder: (context, state) => DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    shape: circleFaceSquare(t) ? BoxShape.rectangle : BoxShape.circle,
+                    border: state.hovered && name != value ? Border.all(color: t.color('app-ink-3')) : null,
+                  ),
+                  child: CircleFace(hue: hue, icon: name, size: cell.clamp(32.0, 44.0), selected: name == value),
+                ),
               ),
             ),
           ),
@@ -236,7 +245,7 @@ class _KindCard extends StatelessWidget {
               duration: const Duration(milliseconds: 160),
               padding: pad,
               decoration: BoxDecoration(
-                color: chosen ? settingsHueWash(t) : t.color(state.pressed ? 'app-paper-3' : 'app-paper-2'),
+                color: chosen ? settingsHueWash(t) : t.color(state.pressed || state.hovered ? 'app-paper-3' : 'app-paper-2'),
                 borderRadius: BorderRadius.circular(t.radius('lg')),
                 border: Border.all(color: chosen ? hue : t.color('app-rule'), width: chosen ? 2 : 1),
               ),
@@ -587,7 +596,7 @@ class _NewCircleSpaceScreenState extends State<NewCircleSpaceScreen> {
                           builder: (context, state) => Container(
                             padding: EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(1)),
                             decoration: BoxDecoration(
-                              color: typed == h ? t.color('app-ink') : t.color(state.pressed ? 'app-paper-3' : 'app-paper'),
+                              color: typed == h ? t.color('app-ink') : t.color(state.pressed || state.hovered ? 'app-paper-3' : 'app-paper'),
                               borderRadius: BorderRadius.circular(isBevelChrome(t) ? 0 : t.radius('full')),
                               border: Border.all(color: t.color('app-rule')),
                             ),
@@ -614,10 +623,10 @@ class _NewCircleSpaceScreenState extends State<NewCircleSpaceScreen> {
 /// Someone in a circle, as its settings list them.
 @immutable
 class CirclePerson {
-  const CirclePerson({required this.id, required this.name, this.owner = false, this.admin = false, this.here = false, this.me = false, this.hue, this.roleName, this.roleId, this.status = '', this.room, this.nameplate = '', this.voice});
+  const CirclePerson({required this.id, required this.name, this.owner = false, this.admin = false, this.guest = false, this.here = false, this.me = false, this.hue, this.roleName, this.roleId, this.status = '', this.room, this.nameplate = '', this.voice});
   final String id;
   final String name;
-  final bool owner, admin;
+  final bool owner, admin, guest;
 
   /// Their highest coloured role's hue (CircleManifest.nameHueOf); null for none. Their name's colour is [circleRoleInk]'s.
   final String? hue;
@@ -756,7 +765,7 @@ List<CirclePerson> circlePeople(Circle c, {bool includeVoice = false}) {
   for (final e in [...roomOf.entries]) {
     if (same(e.key) != e.key) roomOf.putIfAbsent(same(e.key), () => e.value);
   }
-  final folded = {for (final id in ids) same(id)};
+  final folded = {for (final id in {...ids, ...m.roleAssignments.keys}) same(id)};
   final hereNow = {for (final id in here) same(id)};
   // Someone of another circle is one of this one's too where they were seen as one of its own.
   final visiting = {for (final id in guests) same(id)}.difference(folded);
@@ -797,7 +806,7 @@ List<CirclePerson> circlePeople(Circle c, {bool includeVoice = false}) {
     rank[id] = id == ownerNow ? -2 : index >= 0 ? index : admin ? -1 : roles.length;
     final hue = roles.where((r) => assigned.contains(r.id) && r.hue != circleRoleNoHue && circleHues.contains(r.hue)).firstOrNull?.hue;
     people.add(CirclePerson(
-      id: id, name: nameOf(id), owner: id == ownerNow, admin: admin,
+      id: id, name: nameOf(id), owner: id == ownerNow, admin: admin, guest: visiting.contains(id),
       here: id == me || hereNow.contains(id) || calls.containsKey(id), me: id == me,
       hue: hue, roleName: role?.name, roleId: role?.id,
       status: id == me ? Me.instance.status : saying[id] ?? '', room: roomOf[id], voice: calls[id],
@@ -823,21 +832,11 @@ List<Choice> circlePersonChoices(BuildContext context, Circle c, CirclePerson p)
     if (context.mounted) toast(context, ok ? done : 'Couldn\'t change that for ${p.name}', tone: ok ? GlacierToastTone.neutral : GlacierToastTone.danger);
   }
 
-  final roles = [for (final r in m.roles) if (circles.mayManageRole(c, r.id)) r];
-  final theirs = {for (final r in m.rolesOf(p.id)) r.id};
   final more = <Choice>[
-    if (!p.me && !p.owner)
-      for (final r in roles)
-        theirs.contains(r.id)
-            ? Choice('Take away ${r.name}', Lucide.userMinus, () async => said(await circles.setRolesOf(c, p.id, [...theirs.where((x) => x != r.id)]), '${p.name} no longer has ${r.name}'))
-            : Choice('Give ${r.name}', Lucide.userPlus, () async => said(await circles.setRolesOf(c, p.id, [...theirs, r.id]), '${p.name} has ${r.name}')),
-    if (!p.me && !p.owner && me == m.ownerId)
-      p.admin
-          ? Choice('Remove as admin', Lucide.userMinus, () async => said(await circles.grantAdmin(c, p.id, on: false), '${p.name} is no longer an admin'))
-          : Choice('Make admin', Lucide.shieldCheck, () async => said(await circles.grantAdmin(c, p.id), '${p.name} is an admin'), hint: 'Can change the circle and its spaces'),
+    ...memberAccessChoices(context, c, p),
     // Kick or ban (Matt, 2026-11-20: "I can't seem to kick users or ban them from circles"): a kick puts them out now
     // and they may come back by an invite; a ban keeps them out and nobody here hears them.
-    if (m.mayRemove(me, p.id)) ...circleKickBanChoices(context, c, p, said),
+    if (!p.guest && m.mayRemove(me, p.id)) ...circleKickBanChoices(context, c, p, said),
   ];
   return more;
 }

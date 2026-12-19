@@ -1,3 +1,5 @@
+import '../chat_map_warmup.dart';
+import 'sidebar_typing.dart';
 import 'group_drawer.dart' show showGroupDrawer;
 import 'blocking.dart';
 import '../analytics/analytics.dart';
@@ -47,12 +49,16 @@ import '../summaries.dart';
 import 'account_screens.dart' show ChangePasswordScreen, ShowWordsScreen;
 import 'secure_reminder.dart';
 import 'common.dart';
+import 'followed_topics.dart';
+import '../followed_topics.dart' show FollowedTopics;
+import '../topic_suggestions.dart';
 import 'voice_screen.dart';
 import 'hangout_screen.dart';
 import '../circles/circles.dart';
 import 'circles/circle_face.dart';
 import 'circles/circle_invite_card.dart' show circleInviteRows;
 import 'circles/circle_screen.dart';
+import 'circles/live_chat_card.dart';
 import 'circles/new_circle.dart';
 import 'space_designs/space_design.dart';
 import '../voice/voice.dart';
@@ -357,6 +363,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
   void _fed() {
     if (!mounted) return;
     final items = _feed.items ?? const <Conversation>[];
+    if (!widget.archived) ChatMapWarmup.instance.textRows(items);
     final whole = _feed.whole != _wholeSeen;
     _wholeSeen = _feed.whole;
     setState(() {
@@ -750,6 +757,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
     return ConversationRow(
       key: ValueKey('space-row-${v.room}'),
       conversation: c,
+      typing: SidebarTyping.space(v),
       loadingPreview: loading && inCall == 0,
       timed: last != null || voice.lastActive(v) != null,
       unreadCount: unread,
@@ -959,6 +967,19 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
   Widget _quickRows(Tokens t, int unread) => Padding(
         padding: EdgeInsetsDirectional.fromSTEB(t.space(2), 0, t.space(2), t.space(2)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (FollowedTopics(AppState.of(context)).all.isNotEmpty)
+            ListenableBuilder(
+              listenable: TopicSuggestions.of(AppState.of(context)),
+              builder: (context, _) {
+                final n = TopicSuggestions.of(AppState.of(context)).changeCount;
+                return QuickRow(
+                  key: const ValueKey('followed-topics'),
+                  icon: Lucide.bookmark,
+                  label: n == 0 ? 'Followed topics' : 'Followed topics · $n to review',
+                  onPress: () => openFollowedTopics(context),
+                );
+              },
+            ),
           // A plugin's (the cleaner's Clean up, while there is something to clean; Matt, 2026-11-20: "also the clean
           // button is still in the header we should remove that"). Dial-Up keeps them in its title bar.
           if (!isBevelChrome(t))
@@ -994,6 +1015,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
 
   void _messageActions(int unread) {
     showChoices(context, title: 'Messages', choices: [
+      if (FollowedTopics.owner != null) Choice('Followed topics', Lucide.bookmark, () => openFollowedTopics(context)),
       if (unread > 0) Choice('Mark all read', Lucide.checkCheck, () => _markAllRead(_section)),
       Choice('Share feedback', LucideMore.messageSquareWarning, () => FeedbackButton.open(context)),
       for (final a in quickActions) Choice(a.label, a.icon, a.press),
@@ -1093,7 +1115,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
                 onPressed: () => setState(() => _section = null),
                 builder: (context, state) => Padding(
                   padding: EdgeInsets.symmetric(horizontal: t.space(2), vertical: t.space(1)),
-                  child: Text('Show all', style: pageText(t, t.fontSize('sm'), weight: 'semibold', color: t.color(state.pressed ? 'app-ink-3' : 'app-ink'))),
+                  child: Text('Show all', style: pageText(t, t.fontSize('sm'), weight: 'semibold', color: t.color(state.pressed ? 'app-ink-3' : 'app-ink'))
+                      .copyWith(decoration: state.hovered || state.focused ? TextDecoration.underline : null)),
                 ),
               ),
             ]),
@@ -1653,9 +1676,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
     // Mark all read, Share feedback and the tabs' toggle scroll away with the list, the search staying (Matt, 2026-11-20:
     // "scroll the share feedback mark all as read and the segmented toggle when scrolling down"): the list's first row.
     // Dial-Up's list is a well sunk into the window, so there they stay over it.
-    final lead = widget.archived || _selecting || dialup || graphite
+    final showLive = _query.isEmpty && (_section == null || _section == circlesTab);
+    final lead = widget.archived || _selecting
         ? null
-        : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [_quickRows(t, unreadHere), ?_tabsRow(t)]);
+        : dialup || graphite
+        ? (showLive ? const LiveChats() : null)
+        : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _quickRows(t, unreadHere),
+            ?_tabsRow(t),
+            if (showLive) const LiveChats(),
+          ]);
 
     Widget body;
     // The way to the archive, a row at the foot of Messages: alone (a test of this screen), and in the frame beside the
@@ -1684,8 +1714,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
                     Choice('Mark all as read', Lucide.checkCheck, () => unawaited(shell.markArchiveRead())),
                     Choice('Select all', Lucide.listChecks, () => shell.go('archive', selectAll: true)),
                   ]),
-          builder: (context, state) => Padding(
-            padding: graphite ? const EdgeInsets.symmetric(horizontal: 10, vertical: 12) : EdgeInsets.symmetric(horizontal: gutter, vertical: t.space(4)),
+          builder: (context, state) => insetRow(t, state, vertical: graphite ? 12 : t.space(4),
             child: Row(mainAxisAlignment: graphite ? MainAxisAlignment.start : MainAxisAlignment.center, children: [
               AppIcon(Lucide.archive, size: 16, color: t.color(state.pressed ? 'app-ink-4' : 'app-ink-3')),
               SizedBox(width: t.space(2)),
@@ -1845,6 +1874,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
             final chat = rows[at] as InboxChat;
             final network = inbox ?? Inbox.instance.named(chat.network);
             if (network == null) return const SizedBox.shrink();
+            if (!widget.archived) ChatMapWarmup.instance.inboxInView(network.id, chat.id);
             final code = _section == CodesPlugin.section ? inboxCode(chat) : null;
             final codesHost = code == null ? null : _codesHost;
             final why = _section == SpamPlugin.section ? scamOf(chat) : null;
@@ -1915,6 +1945,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
           if (at < rows.length && rows[at] is VoiceChannel) {
             final v = rows[at] as VoiceChannel;
             final archived = Voice.instance.archived(v);
+            if (!archived) ChatMapWarmup.instance.spaceInView(v.room);
             // Slid as a conversation is (Matt, 2026-11-17: "can be swiped to leave a space or delete / archive"): left
             // archives, further deletes (asked first), right leaves (asked first).
             return SwipeActions(
@@ -1938,6 +1969,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
             // The one that is open is being read: its row does not say unread, however it came to be opened (a
             // tap here, a notification, another app's "text this number").
             final held = rows[at] as Conversation;
+            if (!widget.archived) ChatMapWarmup.instance.textInView(held);
             final c = held.id == open && held.unread ? held.copyWith(unread: false) : held;
             // Plugins: in a section, the row is drawn as the section's plugin describes it (a code large, with Copy).
             final look = _section == null ? null : _plugins.look(this.context, c, section: _section);
@@ -1958,6 +1990,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
                   ? PluginRow(conversation: c, look: look.$1, host: look.$2, selecting: _selecting, selected: selected, onPress: () => _selecting ? _toggle(c) : _open(c), onSecondary: () => _selectionMenu(c), onLongPress: () => _selecting ? _toggle(c) : _menu(c))
                   : ConversationRow(
                       conversation: c,
+                      typing: SidebarTyping.conversation(c),
                       // A group of friends' call, while anyone is in it: its space is its conversation's.
                       live: _groupInCall(c),
                       // Unread texts summed up by the phone's own model, made as the row is first shown.
@@ -1973,8 +2006,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> with WidgetsB
             return GlacierPressable(
               onPressed: () => setState(() => _section = ListPlugins.hiddenView),
               semanticLabel: '$hiddenNow hidden by the filter. Show them.',
-              builder: (context, state) => Padding(
-                padding: EdgeInsets.symmetric(horizontal: gutter, vertical: t.space(4)),
+              builder: (context, state) => insetRow(t, state, vertical: t.space(4),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   AppIcon(LucideMore.funnel, size: 15, color: t.color(state.pressed ? 'app-ink-4' : 'app-ink-3')),
                   SizedBox(width: t.space(2)),
@@ -2381,8 +2413,9 @@ String notePreviewWords(String note, {int most = 200}) {
 }
 
 class ConversationRow extends StatelessWidget {
-  const ConversationRow({super.key, required this.conversation, required this.onPress, required this.onLongPress, this.onSecondary, this.selecting = false, this.selected = false, this.summary, this.badge, this.unreadCount, this.live, this.face, this.timed = true, this.mentioned = false, this.notes, this.loadingPreview = false});
+  const ConversationRow({super.key, required this.conversation, required this.onPress, required this.onLongPress, this.onSecondary, this.selecting = false, this.selected = false, this.summary, this.badge, this.unreadCount, this.live, this.face, this.timed = true, this.mentioned = false, this.notes, this.typing, this.loadingPreview = false});
   final Conversation conversation;
+  final Widget? typing;
   final bool loadingPreview;
 
   /// The note Notes to self opens on, for its row's preview: [NotesDoc.instance] where the note is kept here
@@ -2464,7 +2497,7 @@ class ConversationRow extends StatelessWidget {
         builder: (context, state) {
           final ruled = t.raw('app-rows')?.trim() == 'rule';
           final fill = selected && (t.graphite || t.raw('app-selection-mark') != null) ? t.selection : !ruled
-              ? t.color(state.pressed ? 'app-paper-3' : 'app-paper-2')
+              ? t.color(state.pressed || state.hovered ? 'app-paper-3' : 'app-paper-2')
               : (selected || state.pressed ? t.color('app-paper-2') : (state.hovered ? t.color('glacier-hover') : null));
           final inset = t.lenOf(t.graphite ? '0.5625rem' : '0.375rem');
           final row = Container(
@@ -2510,6 +2543,7 @@ class ConversationRow extends StatelessWidget {
                         Expanded(
                           child: Row(children: [
                             Flexible(child: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.graphite ? t.lenOf('0.875rem') : t.fontSize('md'), weight: unread ? 'bold' : 'semibold', color: t.color('app-ink')))),
+                            ?typing,
                             // Texts with this person go sealed (Uplink's own encryption).
                             if (c.encrypted) ...[
                               SizedBox(width: t.space(1)),
@@ -2657,7 +2691,7 @@ class ConversationRow extends StatelessWidget {
                       : TextSpan(text: (reactionSnippet(c.snippet) ?? MessageFormat.plain(FileCard.preview(walletPreview(SoulsCard.preview(c.snippet))))).replaceAll('\n', ' '));
           return DecoratedBox(
             decoration: BoxDecoration(
-              color: selected ? d.highlight : (state.pressed ? t.color('app-paper-3') : const Color(0x00000000)),
+              color: selected ? d.highlight : (state.pressed || state.hovered ? t.color('app-paper-3') : const Color(0x00000000)),
               border: Border(bottom: BorderSide(color: t.color('app-rule'), width: 1)),
             ),
             child: Padding(
@@ -2681,6 +2715,7 @@ class ConversationRow extends StatelessWidget {
                               style: pageText(t, 16, weight: unread ? 'bold' : 'regular', color: ink),
                             ),
                           ),
+                          ?typing,
                           if (badge != null) ...[const SizedBox(width: 4), SizedBox.square(dimension: 14, child: FittedBox(child: badge))],
                           if (c.encrypted) ...[const SizedBox(width: 4), Semantics(label: 'Encrypted', child: AppIcon(Lucide.lock, size: 12, strokeWidth: 2.4, wash: false, color: soft))],
                         ]),

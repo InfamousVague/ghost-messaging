@@ -40,6 +40,7 @@ import '../sms.dart';
 import '../voice/channels.dart';
 import '../voice/voice.dart';
 import 'circles/circle_face.dart';
+import 'circles/live_chat_card.dart';
 import 'common.dart';
 import 'add_friend_drawer.dart';
 import 'dialup/bevel.dart';
@@ -64,6 +65,7 @@ class InviteTarget {
     required this.link,
     required this.words,
     required this.sendToFriends,
+    this.channel,
     this.inside,
     this.face,
     this.line,
@@ -74,6 +76,7 @@ class InviteTarget {
   factory InviteTarget.space(VoiceChannel channel, {required Future<List<Buddy>> Function(VoiceChannel channel, List<Buddy> friends) send, Set<String> Function()? inside, required String words}) =>
       InviteTarget(
         kind: 'space',
+        channel: channel,
         name: channel.name,
         link: channel.link,
         words: words,
@@ -96,6 +99,7 @@ class InviteTarget {
 
   /// 'space' or 'circle': the word the sheet says.
   final String kind;
+  final VoiceChannel? channel;
   final String name;
   final String link;
 
@@ -421,6 +425,8 @@ class _InvitePeopleSheetState extends State<InvitePeopleSheet> {
         final others = [for (final c in all) if (!c.ghost) c];
         final friendless = _buddies.friends.isEmpty && _query.trim().isEmpty;
         final rows = <Widget>[
+          if (target.channel?.circle != null && _query.isEmpty && _chosen.isEmpty)
+            LiveChats(channel: target.channel),
           if (ghost.isNotEmpty || friendless) const _Heading('On Uplink'),
           if (friendless) ...[
             Padding(
@@ -536,7 +542,7 @@ class _InvitePeopleSheetState extends State<InvitePeopleSheet> {
       behavior: HitTestBehavior.opaque,
       onTap: () => Navigator.of(context).pop(),
       child: Align(
-        alignment: Alignment.bottomCenter,
+        alignment: Alignment.center,
         child: GestureDetector(
           onTap: () {},
           child: Padding(
@@ -983,7 +989,7 @@ class _Primary extends StatelessWidget {
         ]);
         final inner = EdgeInsets.symmetric(vertical: t.desktopMenus ? t.space(1) + 2 : t.space(3), horizontal: t.space(3));
         if (bevel) return Bevel(style: state.pressed && !off ? BevelStyle.sunken : BevelStyle.raised, kind: BevelKind.button, padding: inner, child: words);
-        final fill = off ? 'app-paper-3' : quiet ? (state.pressed ? 'app-paper-3' : 'app-paper') : (state.pressed ? 'app-ink-2' : 'app-ink');
+        final fill = off ? 'app-paper-3' : quiet ? (state.pressed || state.hovered ? 'app-paper-3' : 'app-paper') : (state.pressed || state.hovered ? 'app-ink-2' : 'app-ink');
         return Container(
           padding: inner,
           decoration: BoxDecoration(

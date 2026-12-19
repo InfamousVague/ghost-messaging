@@ -84,6 +84,7 @@ import '../account/account.dart' show Account;
 import '../files/drive.dart' show Drive;
 import 'profile.dart' show openProfileEditor;
 import 'profile_bubble.dart' show ProfilePanel;
+import 'message_banner.dart';
 import 'nav_style.dart';
 import 'settings.dart';
 import 'settings_shortcuts.dart' show KeyRecorder;
@@ -91,6 +92,7 @@ import 'settings_panes.dart' show settingsGroupLabel, settingsSections;
 import 'swipe_back.dart';
 import 'notes_screen.dart';
 import 'tldr_dashboard.dart' show TldrPane, TldrSwitch;
+import '../topic_suggestions.dart';
 import '../keys.dart';
 import '../inbox/inbox.dart';
 import '../inbox/workspaces.dart';
@@ -285,11 +287,17 @@ class AppShellState extends State<AppShell> with SingleTickerProviderStateMixin 
   /// The frame on the screen, for what has no context of its own to find it by (the API, lib/api/methods.dart).
   static AppShellState? live;
   Transfers? _transfers;
+  TopicSuggestions? _topics;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final app = AppState.of(context);
+    // Follow new arrivals even while TL;DR is closed.
+    if (!identical(_topics?.app, app)) {
+      _topics?.detach();
+      _topics = TopicSuggestions.of(app)..attach();
+    }
     if (!identical(_transfers?.app, app)) {
       _transfers = Transfers.bind(app, (message) {
         if (mounted) toast(context, message);
@@ -1070,6 +1078,7 @@ class AppShellState extends State<AppShell> with SingleTickerProviderStateMixin 
 
   @override
   void dispose() {
+    _topics?.detach();
     _transfers?.dispose();
     FriendCalls.instance.ended.removeListener(_callEnded);
     _ringActions?.cancel();
@@ -2461,6 +2470,10 @@ class AppShellState extends State<AppShell> with SingleTickerProviderStateMixin 
                 ),
               if (barOver) ...cardBar,
               if (wide) ...cardCorner,
+              PositionedDirectional(
+                start: 0, end: 0, top: 0,
+                child: MessageBanner(hasIsland: panel && !dialup && !covered),
+              ),
               // The call's picture while its page is not on the screen (GMFB-64, lib/ui/call_float.dart): over the list
               // and the pane, under a call ringing.
               Positioned.fill(child: CallFloatLayer(onOpen: openCall)),

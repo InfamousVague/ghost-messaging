@@ -91,7 +91,7 @@ class CallRecorder extends ChangeNotifier implements RecordingDesk {
   /// longer taken. It takes nothing and writes nothing.
   @visibleForTesting
   CallRecorder.standing({required Map<String, String> names, required DateTime since, Set<String> left = const {}, List<double> markers = const []}) {
-    final t = _now = _Taking('rec-standing', Directory.systemTemp.path, 'general', 'standing', since);
+    final t = _now = _Taking('rec-standing', kIsWeb ? '' : Directory.systemTemp.path, 'general', 'standing', since);
     t.names.addAll(names);
     t.tapped.addAll(names.keys.where((k) => k != 'me' && !left.contains(k)));
     t.markers.addAll(markers);
@@ -253,6 +253,21 @@ class CallRecorder extends ChangeNotifier implements RecordingDesk {
   /// and shared screens too, where this device can ([videoSupported]) and the picture's file can be begun; otherwise
   /// the voices alone, and [recordingVideo] says which it was.
   Future<String?> start({bool video = false}) async {
+    if (starting) return 'A recording is already starting.';
+    _starting = true;
+    notifyListeners();
+    try {
+      return await _begin(video);
+    } finally {
+      _starting = false;
+      notifyListeners();
+    }
+  }
+
+  bool _starting = false;
+  bool get starting => _starting;
+
+  Future<String?> _begin(bool video) async {
     final v = Voice.instance;
     final s = v.session;
     if (s == null) return 'There is no call to record.';
@@ -262,7 +277,7 @@ class CallRecorder extends ChangeNotifier implements RecordingDesk {
     final dir = Directory('${folder().path}/$id.parts');
     try {
       dir.createSync(recursive: true);
-      await _channel.invokeMethod('start', {'mic': '${dir.path}/me.pcm', 'muted': s.muted || s.deafened});
+      await _channel.invokeMethod('start', {'mic': '${dir.path}/me.pcm', 'muted': s.roomMicOff});
     } catch (e) {
       return 'The recording couldn\'t start: $e';
     }
@@ -297,7 +312,6 @@ class CallRecorder extends ChangeNotifier implements RecordingDesk {
       final now = _now;
       if (now != null) meter.read(_files(now));
     });
-    notifyListeners();
     return null;
   }
 
@@ -332,7 +346,7 @@ class CallRecorder extends ChangeNotifier implements RecordingDesk {
       unawaited(stop());
       return;
     }
-    unawaited(_channel.invokeMethod('muted', {'on': s.muted || s.deafened}).catchError((_) {}));
+    unawaited(_channel.invokeMethod('muted', {'on': s.roomMicOff}).catchError((_) {}));
     // Each one's sound as the call's media says it (GMFB-52: "After a user says include me I expect them to show up in
     // the mixer and their audio to be recorded"). It was looked for in the streams the tiles draw, which have held
     // pictures only since video was mended, so nobody who said yes was ever tapped.

@@ -1,3 +1,4 @@
+import '../chat_map_data.dart';
 import 'blocking.dart';
 import '../drop/host.dart';
 import '../drop/screen.dart';
@@ -60,10 +61,13 @@ import '../friends/friend_files.dart';
 import '../files/file_platform.dart';
 import '../files/files_store.dart';
 import 'space_chat_files.dart';
+import 'photo_stack.dart';
 import 'files_space/file_badge.dart' show FileBadge;
 import 'text_attachment.dart';
 import 'boned.dart';
 import 'common.dart';
+import 'followed_topics.dart';
+import '../followed_topics.dart' show FollowedTopics;
 import 'synced_draft.dart';
 import 'snooze_ui.dart';
 import '../snooze.dart';
@@ -122,7 +126,9 @@ import 'text_select_gestures.dart';
 
 /// One conversation: its messages oldest at the top, newest by the composer.
 class ThreadScreen extends StatefulWidget implements UsagePage {
-  const ThreadScreen({super.key, required this.thread, required this.people, this.draft, this.onExpand, this.earlier = false});
+  const ThreadScreen({super.key, required this.thread, required this.people, this.draft, this.onExpand, this.earlier = false, this.showMessage, this.validateDraft});
+  final String? showMessage;
+  final Future<bool> Function()? validateDraft;
   final int thread;
   final List<Person> people;
   final String? draft;
@@ -352,6 +358,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
   /// Where a message scheduled from Send goes (lib/ui/schedule_ui.dart): this group of friends, or these people by
   /// text (to a friend by the app's routes where one is up, as Send does); none in a group that can't be written to.
   ScheduleTarget? get _scheduleTarget {
+    if (widget.validateDraft != null) return null;
     if (_people.isEmpty) return null;
     final who = _people.map((p) => p.label).join(', ');
     if (_isGhost) return _closed != null ? null : (kind: 'group', target: _ghost?.id ?? _groupId!, who: who);
@@ -398,10 +405,10 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
     // put away it is not (lib/app_seen.dart), and is read on coming back ([didChangeAppLifecycleState]).
     Sms.instance.setOpenThread(AppSeen.inFront ? widget.thread : null);
     // Opened from a snoozed message's notification (lib/main.dart): that message, once the messages are read.
-    _showOnLoad = Snoozed.instance.takeShow(Snoozed.text(widget.thread));
+    _showOnLoad = widget.showMessage ?? Snoozed.instance.takeShow(Snoozed.text(widget.thread));
     Snoozed.instance.showRequests.addListener(_revealRequested);
     // A reply pressed on a TL;DR card (lib/composer_handoff.dart): written in, to send or change.
-    final handed = ComposerHandoff.take('text:${widget.thread}');
+    final handed = widget.showMessage == null ? ComposerHandoff.take('text:${widget.thread}') : null;
     if (handed != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _writeIn(handed) : null);
     _load(markRead: AppSeen.inFront);
     TipBook.instance.addListener(_tipsChanged);
@@ -428,7 +435,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
       // Told as typing to a friend, or a group of friends (lib/typing.dart), but not while a sent one is changed.
       if (!_restoringDraft) _typingOut.changed(_editing == null ? _text.text : '');
       // What is typed and not sent is kept for this conversation, a moment after the typing stops.
-      if (_editing != null) return;
+      if (_editing != null || widget.validateDraft != null) return;
       _draftSave?.cancel();
       _draftSave = Timer(const Duration(milliseconds: 500), () => Sms.instance.setDraft(widget.thread, _text.text));
     });
@@ -455,7 +462,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
     // Leaving the conversation: a recording under way is thrown away, and whatever is playing stops.
     if (_recordingLimit != null) Sms.instance.cancelVoice().catchError((_) {});
     Sms.instance.stopVoice().catchError((_) {});
-    if (_editing == null) Sms.instance.setDraft(widget.thread, _text.text);
+    if (_editing == null && widget.validateDraft == null) Sms.instance.setDraft(widget.thread, _text.text);
     _typingOut.dispose();
     // The spot itself was kept by the arrow (JumpToLatest) as it went; how many messages it took to get there goes with it.
     ScrollMemory.hold(_spot, _limit);
@@ -604,7 +611,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
   /// How many of the newest messages are held. A conversation opens on its newest [_opening], which is several
   /// screens of them, and takes [_step] more each time the reader nears the oldest held (Matt, 2026-11-13: "load by
   /// most recent first so that things are faster"). Before this it held the newest 300 and no way to the rest.
-  late int _limit = math.max(_opening, ScrollMemory.of(_spot)?.held ?? 0);
+  late int _limit = math.max(widget.showMessage == null ? _opening : FollowedTopics.textLimit, ScrollMemory.of(_spot)?.held ?? 0);
   static const _opening = 120;
   static const _step = 300;
 
@@ -658,6 +665,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
       toast(context, 'That message isn\'t here any more');
       return;
     }
+    ChatRail.revealMessage(_scroll, key);
     setState(() => _shown = key);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -862,12 +870,55 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
     setState(() => _folded = Folded(messages: _folded.messages.where((x) => x.key != m.key).toList(), reactions: _folded.reactions));
   }
 
+  /// Send separately so a secret never becomes a draft or joins a queued attachment.
+  Future<void> _shareVault() async {
+    final buddy = _soulsFriend;
+    if (buddy != null) {
+      await openVault(context, friend: buddy);
+      return;
+    }
+    final target = _scheduleTarget;
+    if (target == null || (!_isGhost && _byName)) return;
+    final addresses = [for (final p in _people) p.address];
+    final thread = widget.thread;
+    final encryption = (_e2e.on, _e2e.id);
+    int? sent;
+    await openVault(context, chat: (
+      destination: _isGhost ? 'group: ${target.who}' : addresses.join(', '),
+      unencrypted: !_isGhost && !_e2e.on,
+      send: (value) async {
+        if (!mounted || widget.thread != thread || _scheduleTarget != target ||
+            _closed != null || _notes || _sending || encryption != (_e2e.on, _e2e.id) ||
+            !listEquals(addresses, [for (final p in _people) p.address])) {
+          throw StateError('Chat changed');
+        }
+        if (_isGhost) {
+          await _sendWords(value);
+        } else {
+          if (addresses.any(UsernameChats.isUsername)) throw StateError('Chat changed');
+          sent = await Sms.instance.send(addresses, value);
+        }
+      },
+    ));
+    if (mounted && widget.thread == thread && sent != null) _follow(sent!);
+  }
+
   /// Send: what is written and the pictures picked go, drawn at once as sending. If nothing went, the words and
   /// pictures are put back in the composer.
   Future<void> _send() async {
     _shortcodes.finishFaces();
     final typed = _text.text.trim();
     if ((typed.isEmpty && _attachments.isEmpty) || _sending) return;
+    if (widget.validateDraft case final check?) {
+      _sending = true;
+      final valid = await check();
+      _sending = false;
+      if (!mounted || typed != _text.text.trim()) return;
+      if (!valid) {
+        toast(context, 'This update is out of date. Review the topic again.');
+        return;
+      }
+    }
     final to = _people.map((p) => p.address).toList();
     if (to.isEmpty) return;
     final files = List<String>.of(_attachments);
@@ -882,7 +933,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
     _text.clear();
     _attachments.clear();
     _draftSave?.cancel();
-    Sms.instance.setDraft(widget.thread, '');
+    if (widget.validateDraft == null) Sms.instance.setDraft(widget.thread, '');
     try {
       await Analytics.instance.submitMessage(usage, () async {
         // To a friend, words alone go by the app's routes where one that costs nothing is up, and are kept with the
@@ -1305,15 +1356,16 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
     final visible = m.notice == 'undecryptable' ? '' : FileCard.preview(dmReplyOf(text)?.text ?? text);
     // Local echo has no stable id for commands on the phone.
     if (m.kind == 'pending') {
-      if (visible.isNotEmpty) showChoices(context, choices: [copyChoice('Copy text', visible)]);
+      if (visible.isNotEmpty) showMessageChoices(context, sections: [[copyChoice('Copy text', visible)]]);
       return;
     }
     final mine = {for (final r in _folded.reactions[m.key] ?? const <Reaction>[]) if (r.by.isEmpty) r.emoji};
-    final choices = [
+    final pointer = RightClick.pending;
+    final tip = canReact && _canTip(m) ? StardustTipChoice(() => _tip(m)) : null;
+    final primary = [
       // Answer it, as in circles (GMFB-93): its start quoted over what is written next.
       if (canReact && _people.isNotEmpty) Choice('Reply', LucideMore.reply, () => _startReply(m)),
-      // Beside the reactions, a Stardust tip (GMFB-161).
-      if (canReact && _canTip(m)) Choice('Tip stardust', Lucide.sparkles, () => _tip(m), hint: 'A tip for this message'),
+      if (!pointer) ?tip,
       if (visible.isNotEmpty)
         Choice('Copy text', Lucide.copy, () {
           Clipboard.setData(ClipboardData(text: visible));
@@ -1322,11 +1374,17 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
       if (_canEdit(m) && Sms.can('editMessage')) Choice(m.state == 'failed' ? 'Edit and send again' : 'Edit', Lucide.pencil, () => _startEdit(m)),
       if (m.edited && m.original != null) Choice('Show original', Lucide.clock, () => _showOriginal(m)),
       if (m.state == 'failed' && _canRetry(m)) Choice('Send again', Lucide.rotateCcw, () => _retry(m)),
+    ];
+    final tools = [
+      if (pointer) ?tip,
       if (effectFor(m.body) != null) Choice('Play effect', Lucide.sparkles, () => _effects.currentState?.play(effectFor(m.body)!, text: sentWith(m.body).text)),
       // The plugins' own lines (remind me about this, and the like).
       if (m.notice == null) ..._plugins.message(context, m),
       // Snooze this one message (GMFB-36): back pinned at the top of this conversation at its time.
       if (m.notice == null) snoozeMessageChoice(context, chat: Snoozed.text(widget.thread), id: m.key, title: _titleNow, words: m.body.isEmpty ? 'A picture or a file' : FileCard.preview(m.body)),
+      ?followTextChoice(context, widget.thread, m),
+    ];
+    final moderation = [
       // Report (GMFB-40): someone else's message, in a chat by username or a group of friends.
       if (_reportable && !m.outgoing && m.notice == null) Choice('Report', Lucide.flag, () => _report(m)),
       if (Sms.can('deleteMessage'))
@@ -1337,11 +1395,10 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
           setState(() => _poofing.add(m.key));
         }, danger: true),
     ];
-    if (at == null || RightClick.pending) {
+    if (at == null || pointer) {
       final origin = RightClick.inOverlay(context, RightClick.point);
       if (canReact && AppState.of(context).effects) {
-        final before = choices.indexWhere((c) => c.danger);
-        choices.insert(before < 0 ? choices.length : before, Choice('Effects', Lucide.sparkles, () {
+        tools.add(Choice('Effects', Lucide.sparkles, () {
           showChoices(context, anchor: origin, title: 'Effects', choices: [
             for (final effect in ScreenEffect.values)
               Choice(effectLabel(effect), Lucide.sparkles, () => _reactWith(m, effect),
@@ -1349,7 +1406,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
           ]);
         }));
       }
-      showChoices(
+      showMessageChoices(
         context,
         title: origin != null || visible.isEmpty ? null : (visible.length > 80 ? '${visible.substring(0, 80)}…' : visible),
         header: canReact
@@ -1366,7 +1423,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
                 },
               )
             : null,
-        choices: choices,
+        sections: [primary, tools, moderation],
       );
       return;
     }
@@ -1382,7 +1439,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
       // The screen effects, where they are switched on (Settings › Effects).
       effects: canReact && AppState.of(context).effects ? ScreenEffect.values : const [],
       onEffect: (effect) => _reactWith(m, effect),
-      choices: choices,
+      choices: [...primary, ...tools, ...moderation],
     );
   }
 
@@ -1807,8 +1864,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
         builder: (context, state) => Row(children: [
           // The face opens who it is (GMFB-170); the name beside it, the conversation's settings.
           face,
-          SizedBox(width: t.space(2)),
-          Expanded(child: label),
+          Expanded(child: chatTitleSurface(t, state, label)),
         ]),
       ),
       actions: [
@@ -1950,7 +2006,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
         incoming: _incoming,
         // Left of the map's gutter, level with the bubbles' edge: at the list's own edge it stood over the map's foot
         // and took the presses meant for its lowest lines.
-        inset: EdgeInsets.only(right: ChatRail.gutter, bottom: t.space(3)),
+        inset: EdgeInsets.only(right: ChatRail.gutterFor(msgs.length, context: context), bottom: t.space(3)),
         // Built a row at a time, as each comes near the screen: every message held was made a widget at every build
         // (120 at first, 300 more a page), with what the plugins find in each one's words
         // (docs/performance-audit.md, finding 3).
@@ -1958,18 +2014,10 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
         child: ChatRail(
           controller: _scroll,
           chat: _spot,
+          follow: (id) => followTextChoice(context, widget.thread, msgs.where((m) => m.key == id).firstOrNull),
           marks: [
             for (final m in msgs)
-              RailMark(
-                id: m.key,
-                at: m.date.millisecondsSinceEpoch,
-                who: m.outgoing ? 'me' : m.address,
-                mine: m.outgoing,
-                name: m.outgoing ? 'You' : (_senders[m.address]?.label ?? (_people.length == 1 ? _people.first.label : m.address)),
-                text: _isLine(m) ? '' : FileCard.preview(m.body),
-                attachment: m.attachments.firstOrNull?.name ?? '',
-                quiet: _isLine(m),
-              ),
+              ChatMapData.text(m, _senders[m.address]?.label ?? (_people.length == 1 ? _people.first.label : m.address)),
           ],
           face: (who, name, mine, size) => Avatar(people: [mine ? const Person(address: '', name: 'You') : (_senders[who] ?? _people.where((p) => p.address == who).firstOrNull ?? (_people.length == 1 ? _people.first : Person(address: who)))], size: size, presence: false),
           // The list that can go straight to a row (lib/ui/chat_rows.dart): the map sends it to a message in one frame,
@@ -1980,7 +2028,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
           sentAt: msgs.isNotEmpty && msgs.first.outgoing ? msgs.first.date : null,
           reverse: true,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsetsDirectional.fromSTEB(t.space(3), t.space(2), ChatRail.gutter, t.space(2)),
+          padding: ChatRail.listPadding(t, msgs.length),
           chat: _spot,
           idOf: (i) => i < msgs.length ? msgs[i].key : null,
           itemCount: msgs.length + tail.length,
@@ -2029,7 +2077,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
           padding: EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(1)),
           child: Align(
             alignment: m.outgoing && !flat ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-            child: _fileCard(t, filed, m, maxWidth: MediaQuery.sizeOf(context).width * (AppShell.wideOf(context) ? 0.45 : 0.72), ground: m.outgoing && !flat ? mineBg : theirBubble(t, onBackground: !background.isNone), ink: m.outgoing && !flat ? mineInk : t.color('app-ink')),
+            child: _fileCard(t, filed, m, maxWidth: PhotoStack.maxAcross(context), ground: m.outgoing && !flat ? mineBg : theirBubble(t, onBackground: !background.isNone), ink: m.outgoing && !flat ? mineInk : t.color('app-ink')),
           ),
         ));
         if (older == null || !_sameDay(older.date, m.date)) items.add(_DayHeading(date: m.date, busy: busy));
@@ -2170,6 +2218,12 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
     final c = DialupColors.of(t);
     final msgs = _folded.messages;
     final items = <Widget>[];
+    // A day heading belongs to its message, so the map always addresses
+    // exactly one row per message across the transcript.
+    void finishDay(Message m, Message? older) {
+      if (older != null && _sameDay(older.date, m.date)) return;
+      items.last = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [HostLine.day(m.date), items.last]);
+    }
     final mediaWidth = math.min(MediaQuery.sizeOf(context).width * 0.7, 320.0);
     String? lastOutgoingKey;
     for (final m in msgs) {
@@ -2195,24 +2249,24 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
           padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text('${nameOf(m)}:', style: pageText(t, t.fontSize('sm'), weight: 'bold', color: m.outgoing ? c.nameMine : c.nameTheirs)),
-            _fileCard(t, filed, m, maxWidth: 280, ground: c.chrome, ink: c.onChrome),
+            _fileCard(t, filed, m, maxWidth: PhotoStack.maxAcross(context), ground: c.chrome, ink: c.onChrome),
           ]),
         ));
-        if (older == null || !_sameDay(older.date, m.date)) items.add(HostLine.day(m.date));
+        finishDay(m, older);
         continue;
       }
       // Souls sent, as the room's speaker says it (lib/ui/souls_send.dart; GMFB-39).
       final souls = _soulsCardOf(m);
       if (souls != null) {
         items.add(_soulsCard(souls, msgs, i, line: (words) => HostLine(words, onLongPress: () => _messageMenu(m))));
-        if (older == null || !_sameDay(older.date, m.date)) items.add(HostLine.day(m.date));
+        finishDay(m, older);
         continue;
       }
       // The Wallet plugin's cards, as the room's speaker says them (lib/ui/wallet/wallet_cards.dart).
       final coins = _walletCard(m, msgs, i, line: (words) => HostLine(words, onLongPress: () => _messageMenu(m)));
       if (coins != null) {
         items.add(coins);
-        if (older == null || !_sameDay(older.date, m.date)) items.add(HostLine.day(m.date));
+        finishDay(m, older);
         continue;
       }
       if (_isLine(m)) {
@@ -2221,7 +2275,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
           m.notice == 'group' || m.notice == 'call' ? m.body : (m.notice == 'key' ? (m.outgoing ? 'You sent your encryption key.' : '$who sent an encryption key.') : '$who changed the chat background.'),
           onLongPress: () => _messageMenu(m),
         ));
-        if (older == null || !_sameDay(older.date, m.date)) items.add(HostLine.day(m.date));
+        finishDay(m, older);
         continue;
       }
       final failed = m.state == 'failed';
@@ -2230,13 +2284,16 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
       final lastOfRun = newer == null || _isLine(newer) || newer.outgoing != m.outgoing || newer.address != m.address || newer.date.difference(m.date).inMinutes.abs() >= 3 || !_sameDay(newer.date, m.date);
       final sent = sentWith(m.body);
       final unopened = m.notice == 'undecryptable';
+      final photos = _phonePhotos(m);
       final media = <Widget>[
         for (final a in m.attachments)
           if (a.isSticker)
             // At most 96px in a transcript (the design), on the page with nothing round it.
             _Sticker(id: a.id, side: math.min(96, mediaWidth))
-          else if (a.isImage)
-            _Picture(id: a.id, radius: BorderRadius.zero, maxWidth: mediaWidth, onTap: failed && _canRetry(m) ? () => _retry(m) : null, otherwise: TextAttachmentPill(attachment: a, ground: c.chrome, ink: c.onChrome))
+          else if (a.isImage) ...[
+            if (a == photos.first)
+              _phoneStack(m, photos, ground: c.chrome, ink: c.onChrome, title: nameOf(m), onRetry: failed && _canRetry(m) ? () => _retry(m) : null),
+          ]
           else if (a.isVideo)
             VideoBubble(video: a, radius: BorderRadius.zero, maxWidth: mediaWidth, ground: c.chrome, ink: c.onChrome, received: !m.outgoing, title: nameOf(m))
           else if (a.isAudio)
@@ -2292,7 +2349,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
           onLongPress: (at) => _messageMenu(m, at),
         )),
       ));
-      if (older == null || !_sameDay(older.date, m.date)) items.add(HostLine.day(m.date));
+      finishDay(m, older);
     }
     if (_older) {
       items.add(SkeletonChat(label: 'Loading earlier messages…', most: 3, shrink: true, group: _group || _flatChat, row: _bone));
@@ -2311,13 +2368,13 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
         controller: _scroll,
         chat: _spot,
         incoming: _incoming,
-        inset: const EdgeInsets.only(right: 8, bottom: 8),
-        child: ListView(
-          controller: _scroll,
-          reverse: true,
+        inset: EdgeInsets.only(right: ChatRail.gutterFor(msgs.length, context: context, small: 8), bottom: 8),
+        child: ChatRail.timeline(
+          controller: _scroll, chat: _spot,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          children: items,
+          marks: [for (final m in msgs) ChatMapData.text(m, nameOf(m))],
+          itemCount: items.length,
+          itemBuilder: (_, i) => items[i],
         ),
       ),
     );
@@ -2325,7 +2382,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
 
 
   /// Drawn as a line in the conversation, not a bubble: a text that carried a key or a chat background.
-  static bool _isLine(Message m) => m.notice == 'key' || m.notice == 'background' || m.notice == 'group' || m.notice == 'call' || m.notice == 'device' || m.notice == 'moved' || m.notice == 'contested';
+  static bool _isLine(Message m) => ChatMapData.isNotice(m);
 
   static const _evenLeading = TextHeightBehavior(leadingDistribution: TextLeadingDistribution.even);
 
@@ -2489,7 +2546,7 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
                               builder: (context, state) => Container(
                                 width: 22,
                                 height: 22,
-                                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xB3000000)),
+                                decoration: BoxDecoration(shape: BoxShape.circle, color: Color(state.hovered || state.pressed ? 0xE6000000 : 0xB3000000)),
                                 alignment: Alignment.center,
                                 child: const AppIcon(Lucide.x, size: 14, color: Color(0xFFFFFFFF), wash: false),
                               ),
@@ -2640,6 +2697,8 @@ class _ThreadScreenState extends State<ThreadScreen> with WidgetsBindingObserver
               send: editing ? IconTap(key: const ValueKey('composer-send'), icon: Lucide.check, label: 'Save edit', filled: true, size: 16, box: composerButtonSize(t), onPressed: canSend ? _saveEdit : null) : null,
               onSendMenu: editing || _replying != null || _attachments.isNotEmpty || _scheduleTarget == null || _text.text.trim().isEmpty ? null : _sendMenu,
               // The Wallet plugin's wallet, in a chat with a friend: its panel of balances, Send and Request.
+              onVault: !editing && !_notes && !_sending && _scheduleTarget != null &&
+                  (_isGhost || !_byName || _soulsFriend != null) && vaultPlugin(AppState.of(context)) != null ? _shareVault : null,
               extra: [
                 if (_soulsFriend case final buddy? when !editing && !_notes && transferPlugin(AppState.of(context), location: true) != null)
                   IconTap(key: const ValueKey('composer-share-location'), icon: Lucide.mapPin, label: 'Share Location', size: 19, box: composerButtonSize(t), color: t.color('app-ink-2'), onPressed: () => openTransfer(context, friend: buddy, pin: true)),
@@ -2695,7 +2754,7 @@ class _E2eBar extends StatelessWidget {
         onPressed: onPress,
         builder: (context, state) => Container(
           padding: EdgeInsetsDirectional.fromSTEB(t.space(3), t.space(2), t.space(2), t.space(2)),
-          decoration: BoxDecoration(color: t.color(state.pressed ? 'app-paper-3' : 'app-paper-2'), borderRadius: BorderRadius.circular(t.radius('lg'))),
+          decoration: BoxDecoration(color: t.color(state.pressed || state.hovered ? 'app-paper-3' : 'app-paper-2'), borderRadius: BorderRadius.circular(t.radius('lg'))),
           child: Row(children: [
             if (warning) AppIcon(Lucide.triangleAlert, size: 16, color: t.warn, wash: false) else AppIcon(icon ?? Lucide.lock, size: 16, color: t.color('app-ink-2')),
             SizedBox(width: t.space(2)),
@@ -2707,7 +2766,7 @@ class _E2eBar extends StatelessWidget {
                 semanticLabel: action,
                 builder: (context, s) => Container(
                   padding: EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(2)),
-                  decoration: BoxDecoration(color: t.color(s.pressed ? 'app-ink-2' : 'app-ink'), borderRadius: BorderRadius.circular(lookCorner(t, '1rem', most: 1))),
+                  decoration: BoxDecoration(color: t.color(s.pressed || s.hovered ? 'app-ink-2' : 'app-ink'), borderRadius: BorderRadius.circular(lookCorner(t, '1rem', most: 1))),
                   child: Text(action!, style: pageText(t, t.fontSize('sm'), weight: 'semibold', color: t.color('app-paper'))),
                 ),
               ),
@@ -2894,22 +2953,20 @@ class _Bubble extends StatelessWidget {
     final faceSize = t.lenOf('1.75rem');
     final emojis = m.attachments.isEmpty && !unopened && app.bigEmoji ? emojiOnly(body) : 0;
     final jumbo = emojis >= 1 && emojis <= 3;
+    final photos = _phonePhotos(m);
 
     final content = <Widget>[
       for (final a in m.attachments)
         if (a.isSticker)
           // One of the app's stickers: small, on the page, with no bubble and no corners cut.
           _Sticker(id: a.id, side: math.min(t.lenOf('9.5rem'), maxWidth))
-        else if (a.isImage)
-          Padding(
-            padding: EdgeInsets.only(bottom: body.isEmpty ? 0 : t.space(1)),
-            // A picture that did not go: a tap sends it again, where it would have opened the picture. Its own tap
-            // used to win, so "Tap to try again" did nothing on a message that was a picture and no words.
-            // One this device can't read (a HEIC on Windows or Linux, an SVG) is its file's row, to open elsewhere.
-            // The picture itself, large, in plain round corners and no bubble's shape (GMFB-92, Matt: "load them quite
-            // large not inside any frame with the same shape as a bubble but just the image").
-            child: _Picture(id: a.id, radius: BorderRadius.circular(lookCorner(t, '0.9rem', most: 1)), maxWidth: math.max(maxWidth, math.min(MediaQuery.sizeOf(context).width * 0.8, t.lenOf('26rem'))), onTap: failed ? onTapFailed : null, otherwise: TextAttachmentPill(attachment: a, ground: ground, ink: ink), name: a.name, title: out ? 'You' : sender),
-          )
+        else if (a.isImage) ...[
+          if (a == photos.first)
+            Padding(
+              padding: EdgeInsets.only(bottom: body.isEmpty ? 0 : t.space(1)),
+              child: _phoneStack(m, photos, ground: ground, ink: ink, title: out ? 'You' : sender, onRetry: failed ? onTapFailed : null),
+            ),
+        ]
         else if (a.isVideo)
           // A video: a picture of where it starts, and a button that plays it (it was drawn as its file's name).
           Padding(
@@ -3110,6 +3167,7 @@ class _Bubble extends StatelessWidget {
     final person = senderPerson ?? const Person(address: '', name: 'You');
     return FlatLine(
       first: top,
+      hasPhotos: photos.isNotEmpty,
       at: m.date,
       name: out ? 'You' : person.label,
       face: (size) {
@@ -3174,7 +3232,7 @@ class _Undelivered extends StatelessWidget {
               semanticLabel: 'Try again',
               builder: (context, state) => Container(
                 padding: EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(2)),
-                decoration: BoxDecoration(color: ink.withValues(alpha: state.pressed ? 0.24 : 0.14), borderRadius: BorderRadius.circular(lookCorner(t, '1rem', most: 1))),
+                decoration: BoxDecoration(color: ink.withValues(alpha: state.pressed ? 0.24 : state.hovered ? .19 : 0.14), borderRadius: BorderRadius.circular(lookCorner(t, '1rem', most: 1))),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   AppIcon(Lucide.rotateCcw, size: 15, color: ink, wash: false),
                   SizedBox(width: t.space(2)),
@@ -3232,6 +3290,25 @@ class _Pill extends StatelessWidget {
   }
 }
 
+List<Attachment> _phonePhotos(Message m) => [for (final a in m.attachments) if (a.isImage && !a.isSticker) a];
+
+/// Keep retry on a failed send and the file action for formats the phone can't draw.
+Widget _phoneStack(Message m, List<Attachment> photos, {required Color ground, required Color ink, String? title, VoidCallback? onRetry}) =>
+    PhotoStack(
+      key: ValueKey(m.key),
+      naturalSingle: true,
+      photos: [
+        for (final a in photos)
+          ChatPhoto(
+            name: a.name,
+            build: (size, fit) => _Picture(
+              id: a.id, radius: BorderRadius.zero, maxWidth: size.width, fixed: photos.length > 1 ? size : null, fit: fit,
+              onTap: onRetry, name: a.name, title: title, otherwise: TextAttachmentPill(attachment: a, ground: ground, ink: ink),
+            ),
+          ),
+      ],
+    );
+
 /// A message's picture, read from the phone by its part's [id]; a tap opens it over the whole screen, with Copy and
 /// Save ([showPictureOverlay], the overlay a circle's pictures open in: GMFB-92).
 ///
@@ -3242,7 +3319,9 @@ class _Pill extends StatelessWidget {
 /// above it jumped each time. Now the square is the picture's own shape from the first frame, and stays until the
 /// picture is drawn.
 class _Picture extends StatelessWidget {
-  const _Picture({required this.id, required this.radius, required this.maxWidth, this.onTap, this.otherwise, this.name, this.title});
+  const _Picture({required this.id, required this.radius, required this.maxWidth, this.fixed, this.fit = BoxFit.contain, this.onTap, this.otherwise, this.name, this.title});
+  final Size? fixed;
+  final BoxFit fit;
   final int id;
 
   /// The file's name, which Save keeps, and the overlay's title (who sent it).
@@ -3274,6 +3353,7 @@ class _Picture extends StatelessWidget {
 
   /// The room a picture takes before it is drawn: its own, where it was drawn before; else a square.
   Size get _room {
+    if (fixed != null) return fixed!;
     final shape = _shapes[id];
     return shape == null ? Size(maxWidth * 0.7, maxWidth * 0.7) : Size(maxWidth * shape.across, maxWidth * shape.tall);
   }
@@ -3296,6 +3376,7 @@ class _Picture extends StatelessWidget {
         final bytes = snap.data;
         if (bytes == null) return snap.connectionState == ConnectionState.done ? gone() : waiting();
         return GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: onTap ?? () => unawaited(showPictureOverlay(context, bytes: bytes, title: title, name: name)),
           onSecondaryTap: () => mediaMenu(context,
             name: name ?? 'Picture.${pictureEnding(bytes)}', picture: true,
@@ -3311,12 +3392,13 @@ class _Picture extends StatelessWidget {
               // nothing at all, and a picture message showed only its "Delivered".
               child: Image.memory(
                 bytes,
-                fit: BoxFit.cover,
-                cacheWidth: (maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
+                width: fixed?.width, height: fixed?.height, fit: fit,
+                cacheWidth: (maxWidth * MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 2048),
                 gaplessPlayback: true,
                 // Until its first frame is made an image has no size at all: the room it will take stands for it.
                 frameBuilder: (context, child, frame, _) {
                   if (frame == null) return waiting();
+                  if (fixed != null) return child;
                   return _Sized(onSize: (size) => _keepShape(id, size, maxWidth), child: child);
                 },
                 errorBuilder: (context, _, _) => otherwise ?? Container(width: maxWidth * 0.7, height: maxWidth * 0.7, decoration: BoxDecoration(color: t.color('app-paper-2'), borderRadius: radius)),

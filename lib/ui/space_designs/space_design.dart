@@ -37,6 +37,7 @@ import '../spotify_panel.dart';
 import '../tile_grid.dart';
 import '../../voice/rtc.dart' show RtcMedia;
 import '../voice_screen.dart';
+import '../whispers.dart';
 import 'call_plugins.dart';
 import 'telegram.dart';
 
@@ -136,6 +137,7 @@ class SpaceCall {
   SpaceCall({
     required this.channel,
     required this.people,
+    this.whispers,
     required this.levels,
     required this.changes,
     this.room,
@@ -234,7 +236,7 @@ class SpaceCall {
         id: 'me',
         name: s.name.isEmpty ? 'You' : s.name,
         me: true,
-        muted: s.muted || s.deafened,
+        muted: s.roomMicOff,
         mutedForAll: room?.mutedForAll(meId) ?? false,
         video: s.video || s.screen,
         screen: media?.localScreen.value != null,
@@ -267,6 +269,7 @@ class SpaceCall {
     return SpaceCall(
       channel: s.channel,
       people: people,
+      whispers: s.whispers,
       levels: callLevels(s),
       // The ways through and the microphone too: what the call is waiting for follows them ([wait]).
       changes: Listenable.merge([v, s, ?room, ?media?.remote, ?media?.localVideo, ?media?.localScreen, ?media?.links, ?media?.micLive, CallRecorder.instance, SpotifyMusic.instance, VideoShapes.changes, CallPin.who]),
@@ -331,6 +334,13 @@ class SpaceCall {
 
   /// This device first, then everyone else in the call.
   final List<SpacePerson> people;
+  final Whispers? whispers;
+
+  Widget whisperTarget(SpacePerson person, Widget child) {
+    final w = whispers;
+    if (w == null || person.me || person.music || person.tag != null) return child;
+    return WhisperTarget(whispers: w, id: person.id, name: person.shown, child: child);
+  }
 
   /// How loud each is now, 0 to 1, by [SpacePerson.id] (`me` for this device): the ripples, the green rings, the
   /// waves. Changes several times a second; listen to it where the picture should move.
@@ -620,7 +630,9 @@ class _SpaceCallPageState extends State<SpaceCallPage> {
     return ListenableBuilder(
       listenable: call.changes,
       builder: (context, _) {
-        final now = SpaceCall.live(minimize: minimize, chatBelow: widget.chatBelow, chatShown: widget.chatShown, onChatBelow: widget.onChatBelow) ?? call;
+        final current = Voice.instance.session;
+        final studio = current != null && ((CallRecorder.supported && CallPlugins.recordingEnabled(current.channel)) || current.recording != null || CallRecorder.instance.finishing);
+        final now = SpaceCall.live(minimize: minimize, chatBelow: widget.chatBelow || studio, chatShown: widget.chatShown, onChatBelow: widget.onChatBelow) ?? call;
         // What the plugins put over the call (Slots.callBanner): a line everyone must see.
         final session = Voice.instance.session;
         // Someone else's shared screen, large over the call until put away (GMFB-27); or whoever this device pinned
@@ -629,9 +641,7 @@ class _SpaceCallPageState extends State<SpaceCallPage> {
         final large = session == null ? null : stagedIn(session, putAway: _putAway);
         // Whether the screen someone shares is the one shown: else its line, with View, stays over the call.
         final staged = large != null && !large.pinned;
-        // A recording is told to everyone, whatever plugins are on (lib/ui/recording_ui.dart).
         final banners = [
-          if (session != null && RecordingBanner.shows(session)) const RecordingBanner(),
           if (session != null && ScreenShareBanner.shows(session, viewing: staged)) ScreenShareBanner(
               session: session,
               onView: () {
@@ -656,10 +666,17 @@ class _SpaceCallPageState extends State<SpaceCallPage> {
         // The page places what is shown large: over the whole of itself, as it always was, or among its people where
         // the layout has it there (lib/ui/call_layouts.dart).
         final page = KeyedSubtree(key: const ValueKey('space-call'), child: TelegramCall(call: now, stage: stage));
-        if (banners.isEmpty && stage == null) return page;
-        // Clipped to its own box in a pane, so the banners dragged about stay over the call, not over the chat below.
         final stack = Stack(children: [page, if (banners.isNotEmpty) CallBanners(top: MediaQuery.paddingOf(context).top + 62, children: banners)]);
-        return widget.chatBelow ? ClipRect(child: stack) : stack;
+        Widget video = widget.chatBelow ? ClipRect(child: stack) : stack;
+        if (session != null && session.recordingsByOthers.isNotEmpty) {
+          video = LayoutBuilder(builder: (context, box) => Column(children: [
+            ConstrainedBox(constraints: BoxConstraints(maxHeight: box.maxHeight * .4),
+              child: const SafeArea(bottom: false, child: SingleChildScrollView(child: RecordingBanner(consentOnly: true)))),
+            Expanded(child: stack),
+          ]));
+        }
+        if (!studio || widget.chatBelow) return video;
+        return RecordingStudio(chat: now.chat(bottom: MediaQuery.paddingOf(context).bottom), child: video);
       },
     );
   }
@@ -796,7 +813,7 @@ class _CallBannersState extends State<CallBanners> {
                 semanticLabel: 'Show the lines over this call',
                 builder: (context, state) => Container(
                   padding: EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(2)),
-                  decoration: BoxDecoration(color: RecordingBanner.red.withValues(alpha: state.pressed ? 0.8 : 1), borderRadius: BorderRadius.circular(999), boxShadow: t.shadowOf('0 4px 14px rgba(0,0,0,0.25)')),
+                  decoration: BoxDecoration(color: RecordingBanner.red.withValues(alpha: state.buttonOpacity()), borderRadius: BorderRadius.circular(999), boxShadow: t.shadowOf('0 4px 14px rgba(0,0,0,0.25)')),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     const AppIcon(Lucide.circleDot, size: 14, strokeWidth: 2.4, color: Color(0xFFFFFFFF)),
                     SizedBox(width: t.space(1)),

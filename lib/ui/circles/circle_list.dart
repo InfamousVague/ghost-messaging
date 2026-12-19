@@ -8,6 +8,7 @@
 /// and dark, through the app's tokens.
 library;
 
+import '../sidebar_typing.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:io';
@@ -49,6 +50,7 @@ import 'blend_ui.dart' show BlendBadge;
 import 'circle_drag.dart';
 import 'circle_face.dart';
 import 'circle_view.dart';
+import 'live_chat_card.dart';
 import '../../kit/picture_decode.dart';
 import '../watched.dart';
 
@@ -172,7 +174,9 @@ class _CirclePageState extends State<CirclePage> {
         onPressed: _openMenu,
         onLongPress: view.onMenu,
         semanticLabel: '${c.name}, $line, options',
-        builder: (context, _) => t.spaceTree ? TreeTitle(c.name, line, key: _title, pictured: pictured) : Row(children: [
+        builder: (context, state) => t.spaceTree
+            ? TreeTitle(c.name, line, key: _title, pictured: pictured, highlighted: state.hovered || state.pressed)
+            : Row(children: [
           // Larger beside its name (Matt, 2026-11-19: "make the circle profile picture larger").
           // As the bar is tall less a margin, so it sits inside the banner wherever the bar is shorter (the Mac's).
           CircleFace.of(c, size: t.lenOf('2.75rem')),
@@ -184,7 +188,7 @@ class _CirclePageState extends State<CirclePage> {
                 // A little room between the name and its chevron (Matt, 2026-11-19: "add a bit of gap between the title
                 // and the down chevron").
                 SizedBox(width: t.space(1) + 2),
-                AppIcon(Lucide.chevronDown, size: 16, color: pictured ? ink : t.color('app-ink-2')),
+                AppIcon(Lucide.chevronDown, size: 16, color: state.hovered || state.pressed ? ink : pictured ? ink2 : t.color('app-ink-2')),
               ]),
               Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: pageText(t, t.fontSize('xs'), color: ink2).copyWith(shadows: pictured ? shade : null)),
             ]),
@@ -391,6 +395,7 @@ class CircleSpaceList extends StatelessWidget {
     final sections = view.sections;
     final folded = {for (final g in sections) if (g.name != null && folding?.isFolded(g.name!) == true) g.name!};
     final rows = <Widget>[
+        if (!view.replaying) LiveChats(circleSeed: view.circle.seed),
         // The list's top, where a space dropped goes first under no grouping.
         CircleDropZone(
           key: const ValueKey('circle-drop-top'),
@@ -666,7 +671,7 @@ class CircleVoicePeople extends StatelessWidget {
       // The space's menu from the people under it too, as from its own row.
       onLongPress: onLongPress,
       semanticLabel: 'In ${space.name}${space.listening == null ? '' : ', a stage with ${space.listening} listening'}: ${space.inVoice.join(', ')}${space.music == null ? '' : ', and Spotify playing ${space.music!.song}'}',
-      builder: (context, _) => people,
+      builder: (context, state) => SidebarVoicePeople.surface(t, state, people),
     );
   }
 }
@@ -704,12 +709,13 @@ class CircleSpaceTile extends StatelessWidget {
       builder: (context, state) => Container(
         // Reserve the full two-line height for Files and shared-space previews
         // even when the font's line metrics round down by a pixel.
-        constraints: t.spaceTree ? BoxConstraints(minHeight: compact ? t.treeRowHeight : 44) : null,
+        constraints: t.spaceTree ? BoxConstraints(minHeight: (compact ? t.treeRowHeight : 44) - t.treeRowMargin.vertical) : null,
         foregroundDecoration: t.spaceTree ? t.rowMark(selected, t.radius('md')) : null,
-        margin: t.spaceTree ? const EdgeInsets.symmetric(horizontal: 11) : bevel ? EdgeInsets.zero : EdgeInsets.symmetric(horizontal: t.space(2), vertical: 2),
-        padding: t.spaceTree ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6) : EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(2)),
+        margin: t.spaceTree ? t.treeRowMargin : bevel ? EdgeInsets.zero : EdgeInsets.symmetric(horizontal: t.space(2), vertical: 2),
+        padding: t.spaceTree ? t.treeRowPadding : EdgeInsets.symmetric(horizontal: t.space(3), vertical: t.space(2)),
         decoration: BoxDecoration(
-          color: d != null ? (selected ? d.highlight : null) : (selected ? (t.spaceTree ? t.selection : t.color('app-paper-3')) : (state.pressed || state.hovered ? t.color('app-paper-2') : null)),
+          color: selected ? (d?.highlight ?? (t.spaceTree ? t.selection : t.color('app-paper-3')))
+              : state.pressed || state.hovered ? t.color('app-paper-2') : null,
           borderRadius: bevel ? null : BorderRadius.circular(t.radius('md')),
         ),
         child: Row(children: [
@@ -722,6 +728,7 @@ class CircleSpaceTile extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Row(children: [
                 Flexible(child: SpaceLabel(space.name, style: pageText(t, t.spaceTree ? t.treeLabel.fontSize! : t.fontSize('md'), weight: bold ? 'semibold' : 'medium', color: ink))),
+                SidebarTyping.space(space.channel),
                 // Its call is the admins' alone (CircleSpace.adminsOnly): shown to everyone, locked.
                 if (space.space.adminsOnly && !space.blend) ...[
                   SizedBox(width: t.space(1) + 2),

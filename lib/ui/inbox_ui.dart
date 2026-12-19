@@ -1,3 +1,7 @@
+import '../chat_map_data.dart';
+import 'sidebar_typing.dart';
+import '../vault/host.dart' show vaultPlugin;
+import '../vault/vault_screen.dart' show openVault;
 import 'dart:async';
 import 'command_palette.dart' show ChatSearch;
 import 'media_menu.dart';
@@ -57,11 +61,14 @@ import 'inbox_cards.dart';
 import '../plugins/plugin.dart' show MessageFacts;
 import 'chat_rail.dart';
 import 'chat_rows.dart';
+import 'watched.dart' show DrawnFor;
 import 'boned.dart';
 import 'common.dart';
+import 'followed_topics.dart';
 import 'skeleton.dart';
 import 'window_title.dart';
 import 'picture_overlay.dart';
+import 'photo_stack.dart';
 import 'emoji_picker.dart';
 import 'emoji_suggestions.dart';
 import 'message_hover_bar.dart';
@@ -95,6 +102,7 @@ import 'shell.dart';
 import 'workspace/workspace_screen.dart' show WorkspaceFace;
 import 'workspace/workspace_pages.dart' show workspaceMessageChoices, workspaceChatActions, WorkspaceChatBar, workspaceCanWrite, showWorkspaceChannelMenu;
 import '../kit/semantic_colors.dart';
+import '../kit/message_menu.dart';
 import 'dialup/bevel.dart' show DialupColors, isDialup;
 import 'message_line.dart';
 import 'translated_card.dart';
@@ -166,6 +174,7 @@ class InboxChatRow extends StatelessWidget {
     // the secondary button, especially in pickers that mutate the account.
     return ConversationRow(
       conversation: c, selected: selected, badge: badge,
+      typing: network == null ? null : SidebarTyping.workspace(network, chat.id),
       onPress: onPress, onLongPress: onLongPress ?? onPress,
       onSecondary: onMenu ?? onLongPress ?? () {},
     );
@@ -221,7 +230,9 @@ void openInboxChat(BuildContext context, InboxNetwork network, InboxChat chat) {
 /// A chat on another network: its messages, and a line to answer in. Sent from here, a message goes as the network's own
 /// app would send it. Only phone texts use bubbles, including in linked chats.
 class InboxChatScreen extends StatefulWidget implements UsagePage {
-  const InboxChatScreen({super.key, required this.network, required this.chatId, this.fallback, this.source});
+  const InboxChatScreen({super.key, required this.network, required this.chatId, this.fallback, this.source, this.showMessage, this.draft, this.validateDraft});
+  final String? showMessage, draft;
+  final Future<bool> Function()? validateDraft;
   final WorkspaceRef? source;
   final InboxNetwork network;
   final String chatId;
@@ -248,7 +259,7 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
 
   /// The chat's list, starting where the chat was left (lib/ui/jump_to_latest.dart; Matt, 2026-11-17: "remember the
   /// scroll position when switching between chats").
-  String get _spot => 'inbox:${widget.network.id}:${widget.chatId}';
+  String get _spot => ChatMapData.inboxKey(widget.network.id, widget.chatId);
   late final ScrollController _scroll = ScrollMemory.controllerFor(() => _spot);
   bool _loadingOlder = false;
 
@@ -280,6 +291,9 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
     InboxAlerts.showing = '${_n.id}:${widget.chatId}';
     // How many were unread as it was opened, before they are marked read: where the New messages divider goes.
     _unreadAtOpen = (_n.chatById(widget.chatId) ?? widget.fallback)?.unread ?? 0;
+    if (widget.showMessage case final id?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _jump(id));
+    }
     // Read as it opens where the app is in front of the person; opened behind another window (the app brought back
     // to a chat by the system, not by a press), it is read on coming back ([didChangeAppLifecycleState]).
     _n.load(widget.chatId).then((_) async {
@@ -342,13 +356,13 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
   /// [child], [m]'s line or bubble, with the bar a computer's mouse brings up at its top corner (GMFB-127;
   /// lib/ui/message_hover_bar.dart): three of the network's reactions, Reply, Reply in thread where the chat has
   /// threads, and … for the menu a right click opens.
-  Widget _hover(InboxMessage m, Widget child) {
+  Widget _hover(InboxMessage m, Widget child, {required List<String> quick}) {
     final sent = inboxMessageSent(m);
     final writable = workspaceCanWrite(_n, widget.chatId);
     final threads = writable && _n.threadsIn(widget.chatId);
     return MessageHoverBar(
       onMore: () => _messageMenu(m),
-      quick: _n.canReact && sent ? ReactionUsage.quick(AppState.of(context), _n.reactionChoices, any: _n.anyReaction) : const [],
+      quick: _n.canReact && sent ? quick : const [],
       onReact: _n.canReact && sent ? (emoji) => _react(m, emoji) : null,
       onMoreReactions: sent && _n.canReact && _n.anyReaction ? () => pickReaction(context, onPick: (emoji) => _react(m, emoji)) : null,
       onReply: writable && _n.canReply && sent && (!threads || !_n.replyIsThread) ? () => _startReply(m) : null,
@@ -453,6 +467,7 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
       if (reply?.thread != null) _openThread(_rootOf(reply!));
       return;
     }
+    ChatRail.revealMessage(_scroll, id);
     final p = _scroll.position;
     RenderChatRows.under(p)?.hold(p, rows.length - 1 - index);
   }
@@ -473,6 +488,10 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
         // it hangs from (lib/inbox/threads.dart). Every message, where the network keeps no threads.
         final threads = InboxThreads.of(_n.shownMessages(widget.chatId));
         final list = threads.timeline.reversed.toList();
+        // A prepend shifts every visible index. Match by message ID so a
+        // running animation, selection or image stays with its own row.
+        late final places = {for (final (i, m) in list.indexed) m.id: i};
+        late final quick = _n.canReact ? ReactionUsage.quick(app, _n.reactionChoices, any: _n.anyReaction) : const <String>[];
         // The thread open beside the chat, by the message it hangs from: in the shell's aside, or in the chat's own
         // panel where there is no shell.
         final inAside = AppShell.asideOf(this.context);
@@ -638,7 +657,8 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
               if (merged) SendOnBar(person: widget.chatId),
               // Who is at work on an answer here (Claude, on its tasks).
               InboxBusyLine(network: _n, chatId: widget.chatId),
-              if (workspaceCanWrite(_n, widget.chatId)) InboxComposer(key: _composer, jump: _jump, network: _n, chatId: widget.chatId, title: chat?.title ?? _n.name),
+              if (workspaceCanWrite(_n, widget.chatId)) InboxComposer(key: _composer, jump: _jump, network: _n, chatId: widget.chatId, title: chat?.title ?? _n.name,
+                  draft: widget.draft, validateDraft: widget.validateDraft),
             ]),
           ),
           // A workspace channel's topic over its messages (lib/ui/workspace/workspace_pages.dart).
@@ -663,7 +683,10 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
                   incoming: list.where((m) => !m.mine).map((m) => m.id),
                   // Left of the map's gutter, level with the bubbles' edge: at the list's own edge it stood over the
                   // map's foot and took the presses meant for its lowest lines.
-                  inset: isDialup(context) ? const EdgeInsets.only(right: 14, bottom: 12) : EdgeInsets.only(right: ChatRail.gutter, bottom: t.space(3)),
+                  inset: EdgeInsets.only(
+                    right: ChatRail.gutterFor(list.length, context: context, small: isDialup(context) ? 14 : 38),
+                    bottom: isDialup(context) ? 12 : t.space(3),
+                  ),
                   child: isDialup(context)
               // Dial-Up's transcript has no thread lines yet: every message is written in it, a thread's replies
               // among them quoting what they answer, so nothing said is out of sight.
@@ -672,20 +695,9 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
               : ChatRail(
                   controller: _scroll,
                   chat: _spot,
+                  follow: (id) => followInboxChoice(context, _n, widget.chatId, list.where((m) => m.id == id).firstOrNull),
                   turns: _n is ClaudeNetwork,
-                  marks: [
-                    for (final m in list)
-                      RailMark(
-                        id: m.id,
-                        at: m.date.millisecondsSinceEpoch,
-                        who: m.mine ? 'me' : (m.senderId.isNotEmpty ? m.senderId : m.sender),
-                        mine: m.mine,
-                        name: m.mine ? 'You' : (m.sender.isNotEmpty ? m.sender : (chat?.title ?? '')),
-                        text: m.event ? '' : m.text,
-                        attachment: m.media.firstOrNull?.name ?? m.media.firstOrNull?.kind ?? '',
-                        quiet: m.event,
-                      ),
-                  ],
+                  marks: [for (final m in list) ChatMapData.inbox(m, _n, chat?.title ?? '')],
                   // Match the faces beside the messages.
                   face: flat ? (who, name, mine, size) => InboxFace(network: _n, chat: widget.chatId, id: mine ? myId : (list.any((m) => m.senderId == who) ? who : ''), name: name, mine: mine, size: size) : null,
                   // The list that can go straight to a row (lib/ui/chat_rows.dart).
@@ -694,9 +706,10 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
                   controller: _scroll,
                   sentAt: list.isNotEmpty && list.first.mine && !list.first.event ? list.first.date : null,
                   reverse: true,
-                  padding: EdgeInsetsDirectional.fromSTEB(t.space(3), t.space(2), ChatRail.gutter, t.space(2)),
+                  padding: ChatRail.listPadding(t, list.length),
                   chat: _spot,
                   idOf: (i) => i < list.length ? list[i].id : 'earlier',
+                  findChildIndexCallback: (key) => key is ValueKey<(String, String)> && key.value.$1 == 'inbox-row' ? places[key.value.$2] : null,
                   itemCount: list.length + (_loadingOlder ? 1 : 0),
                   itemBuilder: (context, i) {
                     if (i >= list.length) return SkeletonChat(label: 'Loading earlier messages…', most: 3, shrink: true, group: flat, row: bone);
@@ -735,13 +748,23 @@ class _InboxChatScreenState extends State<InboxChatScreen> with WidgetsBindingOb
                         gone: _poofing.containsKey(m.id),
                         side: m.mine && !asLine ? AxisDirection.right : AxisDirection.left,
                         onDone: () => _n.deleteMessage(widget.chatId, m.id, forEveryone: _poofing.remove(m.id) ?? false),
-                        child: _hover(m, asLine
-                            ? InboxLine(key: ValueKey(m.id), network: _n, chatId: widget.chatId, message: m, first: newRun, myId: myId, unnamed: group ? null : chat?.title, onMenu: () => _messageMenu(m), onReact: (emoji) => _react(m, emoji), onEditedTap: () => _showOriginal(m))
-                            : GestureDetector(
-                        onLongPress: () => _messageMenu(m),
-                        onSecondaryTap: () => _messageMenu(m),
-                        child: _InboxBubble(key: ValueKey(m.id), network: _n, chatId: widget.chatId, message: m, first: firstOfRun, last: lastOfRun, mineBg: mineBg, mineInk: mineInk, onReactionsTap: () => _messageMenu(m), onEditedTap: () => _showOriginal(m)),
-                      ))),
+                        // Messages are immutable. Keep the expensive body and
+                        // refresh the controls, thread and dividers separately.
+                        child: _hover(m, DrawnFor(
+                          of: [
+                            _n, widget.chatId, m, asLine, group, chat?.title, t, _n.account, _n.canReact, _n.hasProfiles,
+                            if (asLine) ...[newRun, myId, if (newRun && (m.mine ? myId : m.senderId).isNotEmpty) _n.faceOf(m.mine ? myId : m.senderId)]
+                            else ...[firstOfRun, lastOfRun, mineBg, mineInk, if (lastOfRun) messageWhen(m.date)],
+                          ],
+                          builder: (context) => asLine
+                              ? InboxLine(key: ValueKey(m.id), network: _n, chatId: widget.chatId, message: m, first: newRun, myId: myId, unnamed: group ? null : chat?.title, onMenu: () => _messageMenu(m), onReact: (emoji) => _react(m, emoji), onEditedTap: () => _showOriginal(m))
+                              : GestureDetector(
+                                  onLongPress: () => _messageMenu(m),
+                                  onSecondaryTap: () => _messageMenu(m),
+                                  child: _InboxBubble(key: ValueKey(m.id), network: _n, chatId: widget.chatId, message: m, first: firstOfRun, last: lastOfRun, mineBg: mineBg, mineInk: mineInk, onReactionsTap: () => _messageMenu(m), onEditedTap: () => _showOriginal(m)),
+                                ),
+                        ), quick: quick),
+                      ),
                       // Its thread's line under it, where it has one: under a line's words, or at a bubble's side.
                       if (threads.lineOf(m.id) case final thread?)
                         ThreadLine(
@@ -786,10 +809,9 @@ extension on _InboxChatScreenState {
     final group = chat?.group ?? false;
     final more = switch (_n) { Bluesky b => b.hasOlder(widget.chatId), Telegram t => t.hasOlder(widget.chatId), AccountHelper h => h.hasOlder(widget.chatId), _ => false };
     return Transcript(
-      child: ListView.builder(
-        controller: _scroll,
-        reverse: true,
-        padding: const EdgeInsets.symmetric(vertical: 4),
+      child: ChatRail.timeline(
+        controller: _scroll, chat: _spot, turns: _n is ClaudeNetwork,
+        marks: [for (final m in list) ChatMapData.inbox(m, _n, chat?.title ?? '')],
         itemCount: list.length,
         itemBuilder: (context, i) {
           // The well's own colours (a look may write its chat on another ground than its pages': `.parchment`).
@@ -830,7 +852,7 @@ extension on _InboxChatScreenState {
                 edited: group && m.edited ? 'Edited' : null,
                 onEditedTap: () => _showOriginal(m),
                 translation: shown,
-                media: [for (final x in m.media) InboxMediaView(network: _n, media: x, mine: m.mine, ink: c.ink)],
+                media: _inboxMedia(_n, m, c.ink),
                 // An app's cards (Slack's alerts), then a card for each link.
                 under: [...inboxCards(context, m), ..._linkCards(context, m)],
                 status: failed ? 'Not sent' : (m.state == 'sending' ? 'Sending…' : (lastOfRun ? messageWhen(m.date) : null)),
@@ -898,7 +920,7 @@ void showInboxMessageMenu(
   final mine = {for (final r in m.reactions) if (r.mine) r.emoji};
   final sent = inboxMessageSent(m);
   final writable = workspaceCanWrite(network, chatId);
-  showChoices(context, header: network.canReact && sent
+  showMessageChoices(context, header: network.canReact && sent
       ? InboxReactionRow(
           choices: ReactionUsage.ordered(AppState.of(context), network.reactionChoices, any: network.anyReaction),
           mine: mine,
@@ -913,19 +935,25 @@ void showInboxMessageMenu(
                 }
               : null,
         )
-      : null, choices: [
-    // A reply and a thread are one thing on some networks (Slack), which then offer the thread alone.
-    if (writable && network.canReply && sent && onReply != null && (onThread == null || !network.replyIsThread)) Choice('Reply', LucideMore.reply, onReply),
-    if (writable && onThread != null && sent) Choice('Reply in thread', Lucide.messageSquare, onThread),
-    if (m.shownText.isNotEmpty) copyChoice('Copy', m.shownText),
-    if (writable && onEdit != null && sent && m.mine && network.canEdit(chatId, m)) Choice('Edit', Lucide.penLine, onEdit),
-    // A workspace's own lines (lib/ui/workspace/workspace_pages.dart): pin, and plugins' (Slots.workspaceMessage).
-    if (sent) ...workspaceMessageChoices(context, network, chatId, m),
-    if (m.edited) Choice('Show original', Lucide.clock, () => showInboxOriginal(context, network, m)),
-    // The Translate plugin's lines, while it is on (lib/ui/translated_card.dart).
-    ...translateChoices(context, inboxFacts(network, chatId, m)),
-    if (sent && network.canDeleteForEveryone(chatId, m)) Choice('Delete for everyone', Lucide.trash2, () => onDelete(true), danger: true),
-    Choice(sent && m.mine && network.canDeleteForEveryone(chatId, m) ? 'Delete for me' : 'Delete', Lucide.trash2, () => onDelete(false), danger: true),
+      : null, sections: [
+    [
+      // A reply and a thread are one thing on some networks (Slack), which then offer the thread alone.
+      if (writable && network.canReply && sent && onReply != null && (onThread == null || !network.replyIsThread)) Choice('Reply', LucideMore.reply, onReply),
+      if (writable && onThread != null && sent) Choice('Reply in thread', Lucide.messageSquare, onThread),
+      if (m.shownText.isNotEmpty) copyChoice('Copy', m.shownText),
+      if (sent) ?followInboxChoice(context, network, chatId, m),
+      if (writable && onEdit != null && sent && m.mine && network.canEdit(chatId, m)) Choice('Edit', Lucide.penLine, onEdit),
+    ],
+    [
+      // A workspace's own lines (lib/ui/workspace/workspace_pages.dart): pin, and plugins' (Slots.workspaceMessage).
+      if (sent) ...workspaceMessageChoices(context, network, chatId, m),
+      if (m.edited) Choice('Show original', Lucide.clock, () => showInboxOriginal(context, network, m)),
+    ],
+    translateChoices(context, inboxFacts(network, chatId, m)),
+    [
+      if (sent && network.canDeleteForEveryone(chatId, m)) Choice('Delete for everyone', Lucide.trash2, () => onDelete(true), danger: true),
+      Choice(sent && m.mine && network.canDeleteForEveryone(chatId, m) ? 'Delete for me' : 'Delete', Lucide.trash2, () => onDelete(false), danger: true),
+    ],
   ]);
 }
 
@@ -1065,6 +1093,7 @@ class InboxLine extends StatelessWidget {
     final who = m.mine || m.senderId.isEmpty || !network.hasProfiles ? null : ProfileSubject.on(network, id: m.senderId, name: name);
     return FlatLine(
       name: name,
+      hasPhotos: m.media.any((x) => x.kind == 'photo'),
       at: m.date,
       first: first,
       face: (size) => InboxFace(network: network, chat: chatId, id: m.mine ? myId : m.senderId, name: name, mine: m.mine, size: size),
@@ -1097,16 +1126,17 @@ class InboxLine extends StatelessWidget {
     final style = pageText(t, t.chatTextSize, color: ink, height: 1.4);
     final edited = m.edited ? editedMark(style, ink, key: ValueKey('edited-${m.id}'), onTap: onEditedTap) : null;
     final quoted = (m.replyText ?? '').trim();
+    final media = _inboxMedia(network, m, ink, card: true);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       if (m.replyTo != null && !(inThread && m.replyTo == m.thread))
         Padding(
           padding: EdgeInsets.only(bottom: t.space(1)),
           child: FlatQuote(key: ValueKey('inbox-quote-${m.id}'), who: m.replySender ?? '', text: quoted.isEmpty ? 'A message' : quoted, ink: ink),
         ),
-      for (final (i, x) in m.media.indexed)
+      for (final (i, item) in media.indexed)
         Padding(
-          padding: EdgeInsets.only(bottom: i + 1 < m.media.length || text.isNotEmpty ? t.space(1) : 0),
-          child: InboxMediaView(network: network, media: x, mine: m.mine, ink: ink, card: true),
+          padding: EdgeInsets.only(bottom: i + 1 < media.length || text.isNotEmpty ? t.space(1) : 0),
+          child: item,
         ),
       if (text.isNotEmpty)
         _InboxWords(network: network, message: m, text: text, ink: ink, style: style, after: [?edited, if (shown != null) translationMark(shown, ink)])
@@ -1145,6 +1175,8 @@ class _InboxBubble extends StatelessWidget {
     final m = message;
     final text = shown?.bubble ?? m.shownText;
     final maxWidth = t.chatBubbleWidth(MediaQuery.sizeOf(context).width, 0.75);
+    final media = _inboxMedia(network, m, m.mine ? mineInk : t.color('app-ink'));
+    final photos = media.any((item) => item is PhotoStack);
     final round = Radius.circular(lookCorner(t, '1.125rem', most: 1));
     final tight = Radius.circular(lookCorner(t, '0.375rem', most: 1));
     final failed = m.state == 'failed';
@@ -1157,9 +1189,10 @@ class _InboxBubble extends StatelessWidget {
         // A sticker alone, no words and nothing quoted, is drawn on its own: no bubble behind its see-through parts.
         text.isEmpty && m.media.isEmpty && m.replyTo == null && m.cards.isNotEmpty
             ? ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: inboxCards(context, m))) :
-        isStickerAlone(m) ? Opacity(opacity: m.state == 'sending' ? 0.6 : 1, child: InboxMediaView(network: network, media: m.media.single, mine: m.mine, ink: m.mine ? mineInk : t.color('app-ink'))) :
+        isStickerAlone(m) || (photos && media.length == 1 && text.isEmpty && m.replyTo == null)
+            ? Opacity(opacity: m.state == 'sending' ? 0.6 : 1, child: media.single) :
         ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
+          constraints: BoxConstraints(maxWidth: photos ? PhotoStack.maxAcross(context) : maxWidth),
           child: Opacity(
             opacity: m.state == 'sending' ? 0.6 : 1,
             child: BoneWhole(child: Container(
@@ -1178,7 +1211,7 @@ class _InboxBubble extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 // The message it answers, quoted at its head.
                 if (m.replyTo != null) InboxQuote(sender: m.replySender, text: m.replyText, ink: m.mine ? mineInk : t.color('app-ink')),
-                for (final x in m.media) Padding(padding: EdgeInsets.only(bottom: text.isEmpty ? 0 : t.space(2)), child: InboxMediaView(network: network, media: x, mine: m.mine, ink: m.mine ? mineInk : t.color('app-ink'))),
+                for (final item in media) Padding(padding: EdgeInsets.only(bottom: text.isEmpty ? 0 : t.space(2)), child: item),
                 // Links underlined and opened by a press, as in a conversation of texts (Matt, 2026-11-16: "links are
                 // not expanding or clickable on telegram and signal chats").
                 if (text.isNotEmpty)
@@ -1971,11 +2004,36 @@ class _FilesStrip extends StatelessWidget {
   }
 }
 
+/// Keep the stack at the first photo's position. Stickers and playable media
+/// retain their own controls even when they arrive with a group of pictures.
+List<Widget> _inboxMedia(InboxNetwork network, InboxMessage m, Color ink, {bool card = false}) {
+  final photos = m.media.where((x) => x.kind == 'photo').toList();
+  return [
+    for (final item in m.media)
+      if (item.kind != 'photo')
+        InboxMediaView(network: network, media: item, mine: m.mine, ink: ink, card: card)
+      else if (item == photos.first)
+        PhotoStack(key: ValueKey(m.id), photos: [
+          for (final photo in photos)
+            ChatPhoto(
+              name: photo.name, width: photo.width, height: photo.height,
+              preview: switch (photo.thumbPath ?? photo.path) {
+                final path? => ResizeImage(FileImage(File(path)), width: 384),
+                null => null,
+              },
+              build: (size, fit) => InboxMediaView(network: network, media: photo, mine: m.mine, ink: ink, photoSize: size, fit: fit),
+            ),
+        ]),
+  ];
+}
+
 /// A picture, video, sound or file in a chat's bubble: a picture drawn (brought down as it is first drawn), a video's
 /// picture with Play, a sound or file as its name; a tap opens it full screen, in Uplink's player, or in the app that
 /// reads it.
 class InboxMediaView extends StatelessWidget {
-  const InboxMediaView({super.key, required this.network, required this.media, required this.ink, this.card = false, this.mine = false});
+  const InboxMediaView({super.key, required this.network, required this.media, required this.ink, this.card = false, this.mine = false, this.photoSize, this.fit = BoxFit.cover});
+  final Size? photoSize;
+  final BoxFit fit;
 
   /// The person sent it themselves: theirs to open, and not from the internet.
   final bool mine;
@@ -2009,14 +2067,15 @@ class InboxMediaView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final width = t.lenOf('15rem');
+    final width = photoSize?.width ?? t.lenOf('15rem');
     final ratio = media.width > 0 && media.height > 0 ? (media.width / media.height).clamp(0.5, 2.0) : 4 / 3;
     Widget picture(String? path, int? id) {
       if (path == null && id != null && !Boned.within(context)) network.wantFile(id);
       return SizedBox(
         width: width,
-        height: width / ratio,
-        child: path == null ? const SkeletonPicture() : Image.file(File(path), fit: BoxFit.cover, frameBuilder: SkeletonPicture.frame, cacheWidth: fillDecodeWidth(context, width * 2), errorBuilder: (_, _, _) => const Center(child: AppIcon(Lucide.image))),
+        height: photoSize?.height ?? width / ratio,
+        child: path == null ? const SkeletonPicture() : Image.file(File(path), fit: fit, frameBuilder: SkeletonPicture.frame,
+          cacheWidth: fillDecodeWidth(context, photoSize == null ? width * 2 : width).clamp(1, 2048), errorBuilder: (_, _, _) => const Center(child: AppIcon(Lucide.image))),
       );
     }
 
@@ -2068,7 +2127,8 @@ class InboxMediaView extends StatelessWidget {
       ),
       child: GlacierPressable(
         onPressed: () => _open(context),
-        semanticLabel: 'Open ${media.name ?? media.kind}', builder: (context, _) => body,
+        semanticLabel: 'Open ${media.name ?? media.kind}',
+        builder: (context, state) => Opacity(opacity: state.buttonOpacity(), child: body),
       ),
     );
   }
@@ -2116,14 +2176,13 @@ Widget _withReactions(BuildContext context, InboxMessage m, VoidCallback? onTap,
     : ReactionStickers(bubble: bubble, loadWho: _reactionLoaders(m), seed: '${m.date.millisecondsSinceEpoch}:${m.id}', kinds: [for (final r in m.reactions) (emoji: r.emoji, count: r.count)], onTap: inboxMessageSent(m) ? onTap : null);
 
 /// The reactions offered over a network message's menu; yours ringed, and a press on one takes it off.
-class InboxReactionRow extends StatelessWidget {
-  const InboxReactionRow({super.key, required this.choices, required this.mine, required this.onPick, this.onMore});
-  final List<String> choices;
-  final Set<String> mine;
-  final ValueChanged<String> onPick;
+class InboxReactionRow extends MessageReactions {
+  const InboxReactionRow({super.key, required List<String> choices, required super.mine, required super.onPick, super.onMore})
+      : super(emojis: choices);
 
-  /// The + at the row's end: the emoji picker, where the network takes any reaction (GMFB-175).
-  final VoidCallback? onMore;
+  List<String> get choices => emojis;
+  @override
+  Key get moreKey => const ValueKey('inbox-react-more');
 
   @override
   Widget build(BuildContext context) {
@@ -2156,7 +2215,7 @@ class InboxReactionRow extends StatelessWidget {
                 ),
               if (onMore != null)
                 GlacierPressable(
-                  key: const ValueKey('inbox-react-more'),
+                  key: moreKey,
                   onPressed: onMore,
                   semanticLabel: 'More reactions'.t,
                   builder: (context, state) => Container(
@@ -2237,7 +2296,9 @@ class InboxReplyBar extends StatelessWidget {
 /// go into the thread on the network, and what a network sends only to the chat itself (files, a sticker, a voice
 /// message, a message for later) is greyed out or left off there.
 class InboxComposer extends StatefulWidget {
-  const InboxComposer({super.key, required this.network, required this.chatId, required this.title, this.thread, this.jump, this.write = false});
+  const InboxComposer({super.key, required this.network, required this.chatId, required this.title, this.thread, this.jump, this.write = false, this.draft, this.validateDraft});
+  final String? draft;
+  final Future<bool> Function()? validateDraft;
   final ValueChanged<String>? jump;
   final InboxNetwork network;
   final String chatId;
@@ -2256,6 +2317,7 @@ class InboxComposer extends StatefulWidget {
 }
 
 class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserver {
+  bool _checkingDraft = false;
   final _undo = UndoHistoryController();
   final _text = TextEditingController();
   InboxNetwork get _n => widget.network;
@@ -2293,18 +2355,20 @@ class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserve
   @override
   void initState() {
     super.initState();
-    // The composer lays itself out by whether there are words (lib/ui/composer_box.dart).
-    _text.addListener(_typed);
-    _shortcodes = EmojiShortcodeSuggester(_text, app: () => mounted ? AppState.maybeOf(context) : null);
     WidgetsBinding.instance.addObserver(this);
     // A reply pressed on a TL;DR card (lib/composer_handoff.dart): written in, to send or change.
-    final handed = widget.thread == null ? ComposerHandoff.take('net:${widget.network.id}:${widget.chatId}') : null;
+    final handed = widget.draft ?? (widget.thread == null ? ComposerHandoff.take('net:${widget.network.id}:${widget.chatId}') : null);
     if (handed != null) {
       _text.value = TextEditingValue(text: handed, selection: TextSelection.collapsed(offset: handed.length));
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
       });
     }
+    // Seed the field before installing the listeners. A draft isn't typing
+    // and the shortcode listener needs an initialized inherited context.
+    _wasTyping = _text.text.isNotEmpty;
+    _text.addListener(_typed);
+    _shortcodes = EmojiShortcodeSuggester(_text, app: () => mounted ? AppState.maybeOf(context) : null);
     if (widget.write) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
@@ -2468,11 +2532,51 @@ class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserve
         'kind': ?kind, 'reply': reply, 'acceptance': 'adapter',
       }, () => InboxNetwork.accepted(send));
 
+  /// Send separately so a secret never becomes a draft or joins a queued attachment.
+  Future<void> _shareVault() async {
+    final network = _n;
+    final chat = widget.chatId;
+    final thread = widget.thread;
+    // Linked chats may switch destinations automatically on an incoming message.
+    final merged = network is MergedChats ? network : null;
+    final target = merged?.target(chat);
+    final member = merged?.membersOf(chat).where((m) => m.address == target).firstOrNull;
+    if (network is ClaudeNetwork || member?.network is ClaudeNetwork || (merged != null && member == null)) return;
+    final account = (member?.network ?? network).account;
+    await openVault(context, chat: (
+      destination: '${widget.title} (${network.name})',
+      unencrypted: false,
+      send: (value) async {
+        if (!mounted || !identical(_n, network) || widget.chatId != chat ||
+            widget.thread != thread || _sendingFiles || merged?.target(chat) != target ||
+            (member?.network ?? network).account != account) {
+          throw StateError('Chat changed');
+        }
+        if (thread == null) {
+          await network.send(chat, value);
+        } else {
+          await network.replyInThread(chat, thread, value);
+        }
+      },
+    ));
+  }
+
   /// Sends what is waiting: the files with the words as their caption, else the words, as a reply where one is being
   /// written.
   Future<void> _send() async {
     _shortcodes.finishFaces();
     final text = _text.text;
+    if (widget.validateDraft case final check?) {
+      if (_checkingDraft) return;
+      _checkingDraft = true;
+      final valid = await check();
+      _checkingDraft = false;
+      if (!mounted || text != _text.text) return;
+      if (!valid) {
+        toast(context, 'This update is out of date. Review the topic again.');
+        return;
+      }
+    }
     final replying = _replying;
     final editing = _editing;
     if (editing != null) {
@@ -2579,6 +2683,8 @@ class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserve
         }
         final buttons = composerButtons(
           t,
+          onVault: _editing == null && !_sendingFiles && _n is! ClaudeNetwork &&
+              vaultPlugin(AppState.of(context)) != null ? _shareVault : null,
           hasSomething: _text.text.isNotEmpty || _files.isNotEmpty,
           onAttach: files && _files.length < 10 ? _attach : null,
           onSticker: files && widget.thread == null && _n.canSendStickers && _files.isEmpty && !_sendingFiles ? _sticker : null,
@@ -2605,7 +2711,7 @@ class InboxComposerState extends State<InboxComposer> with WidgetsBindingObserve
           onEmoji: emoji,
           // Send later (lib/ui/schedule_ui.dart): words alone, as a new message in this chat.
           // To the chat itself only: a message kept for later is sent as one of the chat's, in no thread.
-          onSendMenu: widget.thread != null || _editing != null || _replying != null || _files.isNotEmpty || _text.text.trim().isEmpty ? null : () {
+          onSendMenu: widget.validateDraft != null || widget.thread != null || _editing != null || _replying != null || _files.isNotEmpty || _text.text.trim().isEmpty ? null : () {
             openSendMenu(context, to: schedule, text: _text.text, onScheduled: () {
               _text.clear();
               setState(() => _replying = null);
