@@ -82,6 +82,7 @@ type request struct {
 	Chat     string            `json:"chat"`
 	Before   string            `json:"before"`
 	// Taken and not needed: Discord pages history by message id.
+	Quiet    bool            `json:"quiet"`
 	BeforeTS int64           `json:"before_ts"`
 	To       string          `json:"to"`
 	Upto     string          `json:"upto"`
@@ -96,6 +97,7 @@ type request struct {
 	Pointer  json.RawMessage `json:"pointer"`
 	Who      whoArg          `json:"who"`
 	// A server, for the ops that name one (servers.go), and what people.go's ops take.
+	Actor   string `json:"actor"`
 	Team    string `json:"team"`
 	All     bool   `json:"all"`
 	Cursor  string `json:"cursor"`
@@ -435,7 +437,7 @@ func (a *account) session() session {
 
 // identity is who the account is, as sign_in's answer and the `linked` event give it.
 func (a *account) identity() map[string]any {
-	return map[string]any{"me": a.me, "name": a.name, "handle": a.handle}
+	return map[string]any{"conversation_v2": true, "thread_actions": true, "me": a.me, "name": a.name, "handle": a.handle}
 }
 
 // status answers `status`: whether a session is held, whether its connection is up, and whose it is.
@@ -447,7 +449,7 @@ func status() map[string]any {
 		return map[string]any{"linked": false, "connected": false, "me": "", "name": "", "handle": ""}
 	}
 	// The servers, as Slack's helper gives its workspaces here (servers.go).
-	return map[string]any{"conversation_v2": true, "linked": true, "connected": up, "me": a.me, "name": a.name, "handle": a.handle, "workspaces": a.workspaces()}
+	return map[string]any{"conversation_v2": true, "thread_actions": true, "linked": true, "connected": up, "me": a.me, "name": a.name, "handle": a.handle, "workspaces": a.workspaces()}
 }
 
 // signIn takes the browser's token and connects with it: Discord's READY says whose it is, which is also the check
@@ -560,10 +562,20 @@ func do(r request) (any, error) {
 // do answers the ops that need a session.
 func (a *account) do(ctx context.Context, r request) (any, error) {
 	switch r.Op {
+	case "recap_chats":
+		// The ready event includes DMs beyond the sidebar's first page.
+		// Listing them for a recap must not announce them or fetch avatars.
+		rows := []chatOut{}
+		for _, ch := range a.cli.PrivateChannels() {
+			if private(ch) {
+				rows = append(rows, chatOf(a.me, ch, nil, nil, nil))
+			}
+		}
+		return map[string]any{"chats": rows}, nil
 	case "chats":
 		return a.sayChats(ctx, chatsListed), nil
 	case "history":
-		return a.history(ctx, r.Chat, r.Before, r.Around)
+		return a.history(ctx, r.Chat, r.Before, r.Around, r.Quiet)
 	case "send":
 		return a.send(ctx, r, nil)
 	case "send_media":
@@ -619,6 +631,8 @@ func (a *account) do(ctx context.Context, r request) (any, error) {
 		return a.workspaces(), nil
 	case "mention_roles":
 		return a.mentionRoles(r.Team), nil
+	case "start_message_thread", "start_thread", "start_private_thread", "reopen_thread", "archived_threads":
+		return a.threadAction(ctx, r)
 	case "thread_directory":
 		return a.threadDirectory(r.Team)
 	case "channels":
@@ -1012,17 +1026,13 @@ func (a *account) isGroup(c chatRef) bool {
 // --- history --------------------------------------------------------------------------------------------------------
 
 // history is a page of a chat's messages older than [before] (the newest, with none), oldest first.
-func (a *account) history(ctx context.Context, chat, before string, focus ...string) (any, error) {
+func (a *account) history(ctx context.Context, chat, before, around string, quiet bool) (any, error) {
 	c, err := parseChat(chat)
 	if err != nil {
 		return nil, err
 	}
 	if before != "" && !snowflake(before) {
 		return nil, errors.New("that is not a Discord message")
-	}
-	around := ""
-	if len(focus) > 0 {
-		around = focus[0]
 	}
 	if around != "" && !snowflake(around) {
 		return nil, errors.New("invalid message id")
@@ -1032,7 +1042,7 @@ func (a *account) history(ctx context.Context, chat, before string, focus ...str
 		return nil, err
 	}
 	// From now on the app knows this chat: a server channel's new messages are passed on too.
-	if c.Guild != "" && !seen.knowsChat(c.id()) {
+	if !quiet && c.Guild != "" && !seen.knowsChat(c.id()) {
 		a.subscribe(c.Guild)
 		a.sayChat(a.channelOf(c))
 	}
@@ -1065,7 +1075,11 @@ func (a *account) history(ctx context.Context, chat, before string, focus ...str
 			a.sayName(p)
 		}
 	})
-	return map[string]any{"messages": list, "more": len(msgs) == pageSize}, nil
+	oldest := ""
+	if len(msgs) > 0 && msgs[len(msgs)-1] != nil {
+		oldest = msgs[len(msgs)-1].ID
+	}
+	return map[string]any{"messages": list, "more": len(msgs) == pageSize, "before": oldest}, nil
 }
 
 // --- sending --------------------------------------------------------------------------------------------------------
